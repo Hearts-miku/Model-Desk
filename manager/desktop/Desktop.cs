@@ -25,8 +25,8 @@ using Drawing = System.Drawing;
 
 [assembly: AssemblyTitle("Model Desk")]
 [assembly: AssemblyDescription("Local AI model management desktop card")]
-[assembly: AssemblyVersion("0.7.1.0")]
-[assembly: AssemblyFileVersion("0.7.1.0")]
+[assembly: AssemblyVersion("0.9.0.0")]
+[assembly: AssemblyFileVersion("0.9.0.0")]
 
 namespace ModelDesk {
  public static class Program {

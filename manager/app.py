@@ -601,7 +601,7 @@ class App:
                 self.backends[backend_name] = refreshed
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = 'AIModelDesk/0.3'
+    server_version = 'AIModelDesk/0.9.0'
 
     @property
     def app(self): return self.server.app
@@ -635,7 +635,7 @@ class Handler(BaseHTTPRequestHandler):
             path = urlsplit(self.path).path
             if path == '/api/state': return self.send(200,self.app.snapshot())
             if path == '/api/history': return self.send(200,self.app.store.history())
-            if path == '/api/health': return self.send(200,{'ok':True,'version':'0.7.1'})
+            if path == '/api/health': return self.send(200,{'ok':True,'version':'0.9.0'})
             if path == '/api/export':
                 return self.send(200,{'models':self.app.store.models(),'jobs':self.app.store.jobs(),'hardware':self.app.telemetry.hardware},extra={'Content-Disposition':'attachment; filename="model-desk-export.json"'})
             static = {'/':'index.html','/app.js':'app.js','/launch-editor.js':'launch-editor.js','/style.css':'style.css'}.get(path)

@@ -1,110 +1,81 @@
 # Model Desk
 
-Model Desk 是面向 Windows ARM64 的本地 AI 模型工作台，提供桌面卡片与网页管理界面，可扫描模型、管理推理后端、查看资源占用和任务状态。
+简体中文 · [English](README.en.md) &nbsp; | &nbsp; [下载 Windows ARM64 便携版](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.9.0/Model-Desk-0.9.0-windows-arm64.zip) · [所有版本](https://github.com/Hearts-miku/Model-Desk/releases) · [MIT](LICENSE)
 
-配套 Codex 技能见 [skills/model-desk](skills/model-desk/SKILL.md)。安装时将整个 `model-desk` 目录（含 `references`）复制到 `~/.codex/skills/` 下。仓库提供源码，不含模型权重、已安装的推理后端、Python 环境、桌面可执行文件和本机私有配置。
+**Windows 11 ARM64 上的本地 AI 模型工作台。** 在网页里整理模型、检查分片、配置推理后端，跑任务时用桌面卡片随时查看 GPU 和内存占用。
 
-## 使用前准备
+![网页总览，显示模型数量、资源占用与后端状态](docs/screenshots/overview.png)
 
-以下命令以 `D:\AI models` 为示例工作区。请先准备 `tools/python/` 下的 ARM64 Python 和需要的后端。模型放置与扫描见 [模型安装指南](MODEL_INSTALLATION.md)。桌面方式需要先构建 EXE。
+截图来自 RTX Spark N1X 上运行的便携版。模型列表使用演示文件，资源读数来自实际设备。
 
-## 启动
+## 三步启动
 
-卡片透明度：在“设置 → 卡片整体透明度”拖动滑块（0%–70%），背景、文字和按钮一起变化，自动保存并在下次启动时恢复。0% 为不透明。可点击“恢复不透明”，也可在系统托盘菜单恢复；右上角“⋯ → 调整卡片透明度”可快速进入设置。
+1. 下载 [v0.9.0 ZIP](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.9.0/Model-Desk-0.9.0-windows-arm64.zip)（约 20 MiB），将整个压缩包解压到可写的新目录，例如 `D:\ModelDesk`。GitHub 自动生成的 Source code 压缩包只含源码。
+2. 双击 **Model Desk.exe**。首次启动会在 `data/` 展开运行时。桌面卡片连接成功后，可从菜单打开[网页管理](http://127.0.0.1:8765)。
+3. 将已有模型放入对应目录，例如 `shared/llm/MyModel/model.gguf`，点击 **扫描模型库**。即使没有安装推理后端，也可以查看资源、搜索模型和检查文件。
 
-双击 `Model Desk.exe` 或桌面上的 **Model Desk** 快捷方式。`Start Model Desk.cmd` 也会打开桌面卡片。
+便携版包含 ARM64 Python、桌面卡片、网页管理、LoRA Studio 界面和 Codex Skill。需要 .NET Framework 4.8.1。EXE 未签名，发布目标为 Windows ARM64，未验证 x64。
 
-卡片支持拖动、记住位置、置顶，以及总览 / 模型 / 后端 / 任务 / 设置五个页面。右上角“—”或关闭窗口会收起到系统托盘；双击托盘图标或再次运行 EXE 会唤回同一张卡片。通过右上角“⋯”菜单或托盘菜单退出，也可运行 `Model Desk.exe --exit` / `Stop Model Desk.cmd`。
+> 模型权重、推理后端、GPU 驱动和训练依赖需另行准备。扫描成功只表示文件已被识别，实际加载取决于后端、模型格式和可用内存。
 
-EXE 含 ARM64 Python 和后端源码，首次运行自动释放到 `data/desktop-runtime/<内容版本>/`；模型、配置和历史保存在 EXE 所在工作空间，绝不打包进 EXE。可单独复制 EXE 到一个可写文件夹使用；使用 `--workspace "D:\AI models"` 可保持固定模型根目录。Windows 11 自带的 .NET Framework 4.8.1 是卡片的系统运行依赖。
-
-卡片首次启动会自动连接或启动后台。退出时，只停止它自己启动且没有活动任务的后台；已有服务或正在处理任务的后台会保留。不会停止外部 Xinference / ComfyUI 服务。管理接口仅绑定回环地址，不对局域网开放。
-
-网页管理仍可通过卡片菜单打开 http://127.0.0.1:8765 。开发时可使用原有 `start.ps1 -NoBrowser` 启动源码服务，`stop.ps1` 停止源码服务。
-
-## LoRA 后训练入口
-- 在 Model Desk 总览页面的按钮区出现 **“LoRA 后训练”**，点击后通过 API 启动 LoRA Studio（http://127.0.0.1:8766）。
-
-详细步骤见 [LoRA Studio 使用说明](tools/lora-studio/README.md)。
-
-## EXE 二次开发与构建
-
-后端可调默认值现独立保存在 `configs/engine-defaults.json`；字段与生效时机见 [配置说明](configs/engine-defaults.README.md)。首次更新到支持此文件的程序后，修改已支持的缓存与批大小参数无需再次替换 EXE，也不会自动重启模型。模型上下文与 KV 精度等继续通过工作台保存到 `configs/manager.json`。新增功能或修改程序逻辑仍需构建。
-
-原生卡片代码位于 `manager/desktop/Desktop.cs`，布局在 `Card.xaml`。使用 Windows 自带的 .NET Framework 编译器，将界面、图标、Python 与后端打包成约 10 MB 的单个 EXE：
+<details>
+<summary>校验下载文件 · SHA-256</summary>
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "D:\AI models\manager\desktop\build.ps1"
+Get-FileHash .\Model-Desk-0.9.0-windows-arm64.zip -Algorithm SHA256
 ```
 
-重新构建前先退出正在运行的卡片。程序资源按内容哈希释放，升级不会覆盖模型或配置；旧版运行时保留在 data 中，方便回退。可从“打开网页管理”继续使用原先的网页页面。
+`4a820dcf9904eeab7e16b87d654ea6f04ca5ea6b065322a39e7a270f7c842615`
 
-## 目录
+</details>
 
-```text
-shared/llm/          语言模型（GGUF 或完整 Hugging Face 目录）
-shared/vision/       视觉理解模型
-shared/image/        图片生成模型、Diffusers 管线
-shared/video/        视频模型
-shared/audio/        语音、音频模型
-shared/embedding/    向量模型
-shared/rerank/       重排模型
-xinference/         Xinference 注册、认证、缓存与日志
-cache/              下载工具缓存（本程序不下载模型）
-configs/manager.json 端点、GPU 预留与模型启动配置
-data/               SQLite 历史、轮转日志
-manager/            可二次开发的程序源码
-tools/python/       官方 Python 3.13.9 ARM64 便携运行时
-tools/backends/     Xinference / ComfyUI 独立运行环境与源码
-configs/private/   受 NTFS 权限保护的本机登录信息与管理密钥
+## 模型库
+
+按名称、路径或格式查找模型。工作台会合并 GGUF 分片，按目录识别 Safetensors 权重，并将已适配的 ComfyUI 主模型、编码器和 VAE 归入套件。多个套件共用的文件只计算一次磁盘占用。
+
+![模型库分类、搜索与启动设置](docs/screenshots/models.png)
+
+| 模型类型 | 工作空间目录 |
+| --- | --- |
+| 语言、视觉理解 | `shared/llm/` · `shared/vision/` |
+| 图片、视频、音频 | `shared/image/` · `shared/video/` · `shared/audio/` |
+| 向量、重排 | `shared/embedding/` · `shared/rerank/` |
+
+保留上游目录结构与文件名。扫描会跳过符号链接和目录联接。删除模型前请核对文件预览，确认后会永久删除对应文件。
+
+## 桌面卡片与任务
+
+<img align="right" width="235" src="docs/screenshots/desktop.png" alt="Model Desk desktop card">
+
+**总览** 显示 GPU 温度、功耗、专用显存、CPU 和系统内存。可用指标取决于硬件与驱动。在设置中调整置顶、透明度和刷新频率。
+
+**运行后端** 查看 Xinference、ComfyUI 和 vLLM 的连接状态。配置对应环境后，可预览支持的启动参数与内存预算，再加载模型。llama.cpp 等引擎需要匹配的运行环境。
+
+**任务与记录** 查看扫描、哈希计算和模型启停进度。关闭卡片会收起到托盘。通过菜单退出或运行 `Stop Model Desk.cmd`，独立推理后端可继续运行。
+
+**LoRA 后训练** 从总览进入，先检查数据和环境，再预览计划。开始训练前请阅读 [LoRA Studio 说明](tools/lora-studio/README.md)。
+
+<br clear="right">
+
+## 工作空间与故障排查
+
+- **端口占用** 在解压目录运行下方命令，随后访问 `http://127.0.0.1:8875`。退出自定义实例时使用相同参数并追加 `--exit`。
+- **服务未连接** 查看 `data/desktop.log` 与 `data/manager.log`。管理服务仅监听本机回环地址。
+- **迁移和隐私** 保留 `shared/`、`configs/` 和 `data/`。提交问题前请遮盖令牌和私人路径，避免分享 `configs/private/` 或完整状态响应。
+
+```powershell
+& ".\Model Desk.exe" --workspace "$PWD" --port 8875
 ```
 
-手动下载模型到对应目录后点击“扫描模型库”。未检测到模型时保持空白，程序不提供假数据或预置权重。
+## Codex 与开发
 
-扫描整个根目录，跳过 tools / manager / data / configs / cache、环境目录、符号链接与目录联接。不执行或反序列化模型文件。GGUF 按量化文件分组并聚合分片；普通 Safetensors / PyTorch 等按目录分组；Diffusers 按 model_index.json 聚合管线。分片检查依赖 GGUF 命名或 HF 索引；“已索引”不等于验证权重内容或模型可运行。下载完成后再扫描。SHA-256 是本地指纹，没有上游基准时不宣称来源校验通过。
+将整个 [skills/model-desk](skills/model-desk/SKILL.md) 目录复制到 `~/.codex/skills/`，保留 `references/`。可让 Codex 检查工作空间、诊断后端或核对模型组件。
 
-### 模型套件与组件
+从源码构建时，将便携包的 `tools/python/` 复制到仓库相同位置。在 Windows 11 ARM64 的项目根目录执行以下命令。构建输出为根目录的 `Model Desk.exe`，请先退出同目录的运行实例。
 
-套件规则位于 `manager/model_suites.py`，通过准确文件名匹配，支持 BF16 / INT8 主模型和配套编码器。不同主模型版本保留独立套件；共用编码器或 VAE 时，总览磁盘占用按文件去重。未识别的 ComfyUI 组件按单个文件保留，避免将同一目录内不相关模型合并。后续模型可在该模块添加组件规则。
-
-可在权重所在目录写 `model.meta.json`，例如：
-
-```json
-{"name":"自定义显示名称","type":"audio","source":"上游地址","version":"版本号","quantization":"FP16"}
+```powershell
+.\tools\python\python.exe -B -m unittest discover -s manager/tests
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\manager\desktop\build.ps1
 ```
 
-允许类型：llm、vision、image、video、audio、embedding、rerank、unknown。
-
-## 后端接入
-
-打开卡片的“后端”页可启动、停止、打开界面和查看日志。退出卡片会保留已启动的推理后端；重启电脑后，在卡片中点击对应后端的“启动”。没有设置系统开机自启动。后端有已加载模型、运行或排队任务时，停止操作会被拒绝；管理器只终止自己创建的进程树。
-
-### Xinference
-
-默认地址为 http://127.0.0.1:9997 。新版默认要求认证，请先初始化管理员账号。卡片中的“登录信息”会打开 `configs/private/xinference-login.json`，其中是浏览器登录使用的账号和随机密码；可在 Xinference 界面中修改密码。不要把 private 目录提交到代码仓库或分享给别人。
-
-管理器使用独立服务账号的 API Key，仅授予 `models:list`、`models:read`、`models:write`，不具备用户管理权限。密钥保存在受限目录，不通过 `/api/state` 或导出接口返回；仅发送到绑定的 127.0.0.1:9997 端点。修改管理员密码不会影响这个专用密钥。适配器使用 `GET /v1/models`、`POST /v1/models`、`DELETE /v1/models/{uid}`。
-
-启动器设置 `XINFERENCE_HOME`、Hugging Face / ModelScope 缓存目录和离线变量，并关闭模型虚拟环境自动安装。所有数据留在本工作空间；启动不会预加载模型。后续手动下载时，请一并下载 tokenizer、配置和必要的辅助文件。
-
-在模型详情中填写后端支持的 model_name、model_type、model_engine、model_format、量化/大小等参数。管理器强制使用已扫描的本地路径，禁止远程 model_path 和 trust_remote_code 参数。GGUF 传首个分片的路径，目录模型传目录。不同 Xinference 版本和模型引擎的 model_path 接受形式可能不同；适配集中在 manager/adapters.py。
-
-执行加载前校验文件是否变化、重复 UID、最近 GPU 空闲内存和用户预算；内存不足则排队。加载请求响应后检查模型是否出现在后端列表；这不是推理测试。长请求超时后的任务可能已经在引擎端完成，不自动重试；先核对后端状态。所有加载任务串行，卸载可越过等待加载任务。该队列无法锁定外部应用资源，不能保证绝不 OOM。
-
-### ComfyUI
-
-默认 http://127.0.0.1:8188 。通过 `/system_stats` 和 `/queue` 监控服务及队列数量；工作流在 ComfyUI 自己的界面中编辑和执行。
-
-ComfyUI 的模型目录映射见 [路径配置](configs/comfyui-model-paths.yaml)。
-
-## 二次开发
-
-- `manager/core.py`：目录识别、资产索引、SQLite 任务与采样。
-- `manager/telemetry.py`：系统采集，可新增 NVML、温度来源等。
-- `manager/adapters.py`：后端协议与认证请求；新增引擎应隔离在这里。
-- `manager/services.py`：本地后端进程守护、日志与 Windows Job 生命周期。
-- `manager/app.py`：本机 HTTP API、串行任务执行、GPU 预算检查。
-- `manager/web/`：无依赖中文 UI，添加页面直接编辑 HTML / CSS / JS。
-
-
-测试命令及桌面验收步骤见 [测试说明](tests/README.md)。
+[模型安装](MODEL_INSTALLATION.md) · [工作空间与构建](docs/workspace.md) · [测试](tests/README.md) · [反馈问题](https://github.com/Hearts-miku/Model-Desk/issues)
