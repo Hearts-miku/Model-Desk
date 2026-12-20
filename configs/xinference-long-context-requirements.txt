@@ -1,0 +1,4 @@
+# Add to the pinned Windows ARM64 environment without upgrading torch/HF Hub/click.
+triton-windows==3.9.0.post30
+fla-core==0.6.0
+flash-linear-attention==0.6.0

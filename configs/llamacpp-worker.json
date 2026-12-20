@@ -1,0 +1,22 @@
+{
+  "ready": true,
+  "version": "b12973",
+  "xinference_version": "4.1.0",
+  "platform": "windows-arm64",
+  "python_environment": "tools/backends/llama.cpp/windows-env",
+  "shared_dependency_environment": "tools/backends/xinference/env",
+  "server_executable": "tools/backends/llama.cpp/windows-b12973/llama-server.exe",
+  "worker_address": "127.0.0.1:19982",
+  "metrics_address": "127.0.0.1:19983",
+  "endpoint": "http://127.0.0.1:9997",
+  "autostart": false,
+  "models_downloaded": true,
+  "inference_tested": true,
+  "gpu_enumeration_verified": true,
+  "worker_registration_verified": true,
+  "control_script": "tools/backends/llama.cpp/worker.ps1",
+  "model_uid": "qwen3.8-27b-q4-k-m",
+  "context_length": 131072,
+  "model_desk_integrated": true,
+  "legacy_wsl_worker_enabled": false
+}

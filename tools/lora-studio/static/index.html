@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LoRA SFT 工具</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <header>
+        <h1>LoRA Studio</h1>
+        <p class="subtitle">本地 LoRA 适配器训练配置与预览</p>
+    </header>
+    <details class="manual-details">
+      <summary>使用手册</summary>
+      <article class="manual" aria-label="LoRA Studio 使用手册">
+        <h2>LoRA Studio 使用手册</h2>
+        <p>面向本地语言模型的 LoRA SFT 工具。先扫描模型、准备数据和环境，再检查训练计划。</p>
+        <h3>1. 快速上手</h3>
+        <ol>
+          <li>从 Model Desk 的"总览 → LoRA 后训练"打开，也可双击工作空间根目录的 <code>Start LoRA Studio.cmd</code>。</li>
+          <li>在“模型目录”填写完整路径，例如 <code>D:\AI models\tools\lora-studio\input-models</code>。完成输入并离开输入框后自动扫描，也可点击“扫描模型”；从列表选择可用模型。不支持手动填写单个模型路径。</li>
+          <li>将 JSONL 数据放入默认的 <code>tools/lora-studio/datasets/</code>，填写具体文件的完整路径；再填写独立训练 Python 和新的输出目录。页面初始填入现有验收样本，也可手动指定工作空间内其他数据文件。</li>
+          <li>Python 可留空使用默认独立环境。点击“使用默认输出目录”生成新的适配器子目录路径，不要提前创建该子目录。配置训练参数后可点击“保存配置”；“加载配置”会覆盖当前表单并重新扫描模型。</li>
+          <li>点击"校验数据"，按返回的行号修正格式问题；再点击"环境检测"。</li>
+          <li>点击“预览计划”，阅读检查摘要；需要细节时展开“检查详情”。修改配置、加载配置或重新扫描后须重新预览。只做准备和检查时，到此为止。</li>
+          <li>检查通过后，"启动真实训练"才可用。明确确认后会加载本地权重并运行训练。</li>
+          <li>在任务列表查看状态、日志或取消运行中的任务；完成后在适配器列表查看输出。</li>
+        </ol>
+        <h4>模型扫描与配置恢复</h4>
+        <p>默认只扫描 input-models，也可选择工作空间 shared 下的目录。模型应按子目录存放，保留配置、分词器与完整权重；扫描递归查找，跳过隐藏目录和链接。不可用模型显示原因且不能选用。只有一个可用模型且无旧选择时自动选中。</p>
+        <p>保存配置会记录模型目录和选择。加载时重新扫描：已移走、不可用或位于目录外的旧模型不会恢复。旧配置没有模型目录时使用默认 input-models；不会自动混入 shared 中的其他模型。</p>
+        <h4>默认数据按钮的作用</h4>
+        <p>“使用默认测试数据目录”会将数据路径恢复为 <code>D:\AI models\tools\lora-studio\datasets\ui-verification.jsonl</code>，不是文件选择器；样本不存在时按钮禁用。使用自己的数据时填写具体 JSONL 文件路径，不能只填目录。</p>
+        <h4>各项检查分别验证什么</h4>
+        <p>“校验数据”检查 JSONL 格式与必需字段；“环境检测”检查解释器和基础依赖是否存在及版本；“检测加速算子”验证所选方案的小型 CUDA 算子；“预览计划”汇总模型、数据、输出路径、环境与加速方案检查。它们不会执行模型训练，也不证明可用显存足够或训练效果达标。</p>
+        <h3>2. 支持范围与准备</h3>
+        <ul>
+          <li>基础模型须是本地、非量化 Hugging Face causal LM，含配置、tokenizer、safetensors 权重及索引引用的完整分片。</li>
+          <li>支持 Qwen3.5 完整模型目录的纯文本 LoRA：仅加载文本权重，不训练视觉或 MTP。已检查 Qwen3.5-0.8B 的 CPU 加载与 LoRA 挂接，尚未实际训练。</li>
+          <li>不支持 GGUF、MXFP4、其他量化模型，以及图像或视频 LoRA；不加载远程自定义模型代码。</li>
+          <li>训练需在独立 Python 环境准备兼容的 torch、transformers、peft、accelerate。工具不会自动安装依赖或下载模型。</li>
+          <li>建议训练 Python 路径：<code>tools/lora-studio/env/Scripts/python.exe</code>，已于 2026‑11‑13 安装完毕。</li>
+          <li>工具已实现真实训练路径；Windows ARM64 上的真实训练兼容性、性能和效果尚未验证。环境检查通过也不保证模型能成功训练。</li>
+        </ul>
+        <h3>3. JSONL 数据格式</h3>
+        <p>UTF-8 编码，每行一个 JSON 对象。可使用以下任一种格式。</p>
+        <h4>指令与回复</h4>
+        <pre><code>{"instruction":"回答问题","input":"一加一是多少？","output":"二。"}</code></pre>
+        <p>此格式的 output 必须为非空字符串；instruction 和 input 可省略，存在时也须为非空字符串。</p>
+        <h4>聊天消息</h4>
+        <pre><code>{"messages":[{"role":"user","content":"你好"},{"role":"assistant","content":"你好！"}]}</code></pre>
+        <p>messages 支持 system、user、assistant，必须有非空 assistant 回复。模型 tokenizer 须提供可用的 chat template。</p>
+        <p>当前对整个非 padding 序列计算语言建模损失，包括提示与回复，并非只对 assistant 回复计算损失。超过 max_length 的内容会截断，请预先整理数据。</p>
+        <p>正式训练需自行准备符合任务目标的数据；当前工具没有单独的验证集输入项或自动效果评估。</p>
+        <h3>4. 参数说明</h3>
+        <p>下表是页面初始值，不是适用于所有模型的训练方案。加载保存的配置后以实际表单为准。</p>
+        <div class="table-wrapper" tabindex="0" role="region" aria-label="参数说明表，可横向滚动">
+          <table>
+            <thead><tr><th>参数</th><th>用途</th><th>界面初始值</th></tr></thead>
+            <tbody>
+              <tr><td>model_input_dir</td><td>扫描范围；可选择 input-models 或 shared 下的目录。递归识别模型，跳过隐藏目录和链接；不混入其他根目录中的模型。</td><td>input-models</td></tr>
+              <tr><td>model_path</td><td>只能从当前目录的扫描结果选择可用模型；只有一个可用模型且无旧选择时自动选中。加载配置会重新扫描，不在当前目录中的旧模型不会恢复。</td><td>扫描后选择</td></tr>
+              <tr><td>train_file</td><td>JSONL 数据文件的完整路径，默认数据目录为 <code>tools/lora-studio/datasets/</code>。</td><td>验收样本（存在时）</td></tr>
+              <tr><td>python_exe</td><td>显式路径优先；留空时使用 LORA_STUDIO_PYTHON 环境变量，否则使用默认 tools/lora-studio/env/Scripts/python.exe。</td><td>未填写</td></tr>
+              <tr><td>output_dir</td><td>新建的 LoRA 适配器输出目录。默认在 <code>tools/lora-studio/output-models/</code> 下创建新子目录。</td><td>自动生成</td></tr>
+              <tr><td>lora_r</td><td>低秩适配器的秩，影响可训练参数量；正整数。</td><td>8</td></tr>
+              <tr><td>lora_alpha</td><td>LoRA 缩放参数；正整数。</td><td>16</td></tr>
+              <tr><td>lora_dropout</td><td>LoRA 分支的 dropout 比例，范围 0–1。</td><td>0</td></tr>
+              <tr><td>target_modules</td><td>逗号分隔的目标层名，如 q_proj,k_proj；也支持 all-linear。Qwen3.5 完整目录留空时默认 all-linear，仅作用于文本模型；其他模型留空交由 PEFT 处理。</td><td>空</td></tr>
+              <tr><td>learning_rate</td><td>优化器学习率，须大于 0。</td><td>0.0001</td></tr>
+              <tr><td>epochs</td><td>遍历数据的轮数，须大于 0，可为小数。</td><td>1</td></tr>
+              <tr><td>batch_size</td><td>每个设备单步处理的样本数；正整数。</td><td>1</td></tr>
+              <tr><td>gradient_accumulation</td><td>累积多少步梯度再更新参数；单进程时有效批量约为 batch_size × gradient_accumulation。</td><td>1</td></tr>
+              <tr><td>max_length</td><td>每个样本最大 token 数，超出会截断。</td><td>512</td></tr>
+              <tr><td>precision</td><td>fp16、bf16 或 fp32。请按模型和硬件选择精度。</td><td>fp16</td></tr>
+              <tr><td>save_steps</td><td>每隔多少个更新步保存检查点；正整数。</td><td>100</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>训练加速算子</h3>
+        <p>选择模型后，在“训练加速算子”中选择 Qwen3.5 · FLA / Triton，确认精度为 FP16 或 BF16，再点击“检测加速算子”。检测仅使用小型随机张量验证算子前向、梯度和数值，不加载模型、不更新训练参数。首次编译可能需要数分钟。预览与启动前也会复查；检测失败会阻止使用该方案启动任务。</p>
+        <p>该方案使用 Qwen 的 Transformers 实现集成的 FLA/Triton 开源算子，由 fla-org / Triton 社区维护，并非全部由 Qwen 开发。加速范围为 DeltaNet 和门控归一化；卷积仍使用 PyTorch。选择“不启用额外算子”会关闭 Qwen3.5 的这些可选算子，即使依赖已经安装。其他模型架构不可选用此 Qwen 方案。</p>
+        <p>安装命令与依赖版本见工具文件夹的 README.md。检测通过不代表完整后训练已验证，也不承诺提速比例。更换模型、Python、精度或配置后须重新检测与预览。</p>
+        <h3>5. 文件、产物、任务</h3>
+        <p>以下路径相对于工作空间根目录 <code>D:\AI models</code>：</p>
+        <ul>
+          <li><code>tools/lora-studio/input-models/</code>：默认模型扫描目录，每个基础模型一个子目录。</li>
+          <li><code>data/lora-studio/config.json</code>：保存的配置。</li>
+          <li><code>tools/lora-studio/datasets/</code>：默认数据输入目录；<code>ui-verification.jsonl</code> 是验收用合成样本，不代表正式训练数据。现有样本已从 <code>data/lora-studio/datasets/</code> 迁入。</li>
+          <li><code>data/lora-studio/jobs/&lt;id&gt;/</code>：每次任务的配置快照、元数据和日志。</li>
+          <li><code>data/lora-studio/launch.log</code>：服务启动日志。</li>
+          <li><code>tools/lora-studio/output-models/&lt;新子目录&gt;/</code> 或 <code>shared/loras/&lt;新目录&gt;/</code>：LoRA 适配器输出，包含 <code>adapter_config.json</code> 和 <code>adapter_model.safetensors</code>。</li>
+        </ul>
+        <p>任务列表每 5 秒刷新。running 表示运行中，可取消；completed 表示进程成功退出且适配器文件存在；failed 请查看日志；interrupted 为服务重启后遗留运行记录，不会自动续训。</p>
+        <p>输出是需要配合基础模型使用的 LoRA 适配器，不是已合并的完整模型。工具不自动评测、合并或注册到推理后端。取消保留已有文件，重试需使用新的输出子目录。关闭网页不会停止后台服务或训练。</p>
+        <h3>6. 常见问题</h3>
+        <dl>
+          <dt>扫描不到模型或显示“不可用”</dt><dd>核对所选模型目录，把配置、分词器与完整权重放在同一模型子目录；新增文件后点击“扫描模型”。查看目录下方的具体原因，空目录不是模型，GGUF/MXFP4 不支持。</dd>
+          <dt>加载配置后模型没有恢复</dt><dd>模型可能已移走、不可用或不在当前扫描目录中。选择正确的模型目录，重新扫描并选择，再保存配置。</dd>
+          <dt>为什么启动按钮是灰色？</dt><dd>先选择可用模型，完成预览并处理阻塞原因。修改配置或重新扫描后，旧预览失效，须重新预览。</dd>
+          <dt>环境检测通过，执行时仍报错</dt><dd>页面检测不加载模型，也不检验全部硬件算子。查看任务日志中的首个错误，核对模型支持、依赖版本和可用内存。</dd>
+          <dt>环境缺失或 Python 路径不存在</dt><dd>填写实际存在的独立 Python，准备与本机 Windows ARM64 和 GPU 后端兼容的训练依赖；随后手动在该环境中安装 <code>torch</code>、<code>transformers</code>、<code>peft</code>、<code>accelerate</code> 等依赖。工具不自动安装。</dd>
+          <dt>数据校验返回错误行号</dt><dd>检查该行能否解析为 JSON，字段类型是否正确，以及 output 或 assistant 回复是否非空。</dd>
+          <dt>输出目录已存在</dt><dd>点击“使用默认输出目录”或填写另一个新的子目录，保留原有适配器和检查点。</dd>
+          <dt>Chat template 错误</dt><dd>messages 格式需要模型自带的可用聊天模板。预览通过不保证模板可用；工作进程报错时查看日志并核对 tokenizer。</dd>
+          <dt>退出成功却未显示完成</dt><dd>完成状态还要求适配器文件存在。查看任务日志和输出路径，确认文件是否成功保存。</dd>
+        </dl>
+      </article>
+    </details>
+    <section class="card default-dir-card">
+        <h3>默认输入输出目录</h3>
+        <div class="field">
+            <label for="data-input-dir">数据输入根目录</label>
+            <input type="text" id="data-input-dir" value="tools/lora-studio/datasets" readonly />
+            <button type="button" id="use-default-data">使用默认测试数据目录</button>
+        </div>
+        <div class="field">
+            <label for="input-models-dir">模型目录</label>
+            <input type="text" id="input-models-dir" value="tools/lora-studio/input-models" aria-describedby="model-scan-status" />
+            <button type="button" id="scan-models">扫描模型</button>
+            <p class="note">填写模型目录的完整路径；支持默认 input-models 或工作空间 shared 下的目录。进入页面、修改目录后自动扫描，也可手动重新扫描。</p>
+            <p class="note" id="model-scan-status" role="status" aria-live="polite">等待扫描</p>
+            <ul class="note" id="model-scan-errors"></ul>
+        </div>
+        <div class="field">
+            <label for="output-models-dir">输出适配器根目录</label>
+            <input type="text" id="output-models-dir" value="tools/lora-studio/output-models" readonly />
+            <button type="button" id="use-default-output">使用默认输出目录</button>
+        </div>
+        <p class="note">数据目录存放 JSONL 文件；模型目录放置基础模型子目录；输出目录用于每次训练创建新的 LoRA 适配器子目录。</p>
+    </section>
+    <main class="container">
+        <!-- 左侧：训练配置 -->
+        <section class="panel" id="config-panel">
+            <h2>训练配置</h2>
+            <h3>01 模型与数据</h3>
+            <form id="config-form">
+                <div class="field">
+                    <label for="model-select">模型</label>
+                    <select id="model-select" required></select>
+                    <p class="note" id="selected-model-path">请先扫描模型目录并选择模型。</p>
+                </div>
+                <div class="field">
+                    <label for="train-file">数据 JSONL 路径</label>
+                    <input type="text" id="train-file" required />
+                    <p class="note">填写具体 JSONL 文件的完整路径。默认测试数据仅用于工具验收；加载配置会恢复保存的文件路径。</p>
+                </div>
+                <div class="field">
+                    <label for="python-exe">Python 可执行文件</label>
+                    <input type="text" id="python-exe" placeholder="如 C:/.../python.exe" />
+                </div>
+                <div class="field">
+                    <label for="output-dir">输出适配器目录（新建子目录）</label>
+                    <input type="text" id="output-dir" required />
+                </div>
+                <h3>02 训练参数</h3>
+                <div class="field">
+                    <label for="acceleration">训练加速算子</label>
+                    <select id="acceleration" aria-describedby="acceleration-description acceleration-status">
+                        <option value="none">不启用额外算子（默认）</option>
+                    </select>
+                    <p class="note" id="acceleration-description">按模型选择兼容的加速方案。</p>
+                    <button type="button" id="check-acceleration">检测加速算子</button>
+                    <p class="note" id="acceleration-status" role="status" aria-live="polite">待检测；检测不启动模型训练。</p>
+                </div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="lora-r">LoRA r</label>
+                        <input type="number" id="lora-r" min="1" value="8" required />
+                    </div>
+                    <div class="field">
+                        <label for="lora-alpha">LoRA alpha</label>
+                        <input type="number" id="lora-alpha" min="1" value="16" required />
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="lora-dropout">LoRA dropout (0‑1)</label>
+                    <input type="number" step="0.01" id="lora-dropout" min="0" max="1" value="0" />
+                </div>
+                <div class="field">
+                    <label for="target-modules">target_modules (逗号分隔)</label>
+                    <input type="text" id="target-modules" placeholder="q_proj, k_proj" />
+                </div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="learning-rate">learning_rate</label>
+                        <input type="number" step="0.000001" id="learning-rate" value="0.0001" required />
+                    </div>
+                    <div class="field">
+                        <label for="epochs">epochs</label>
+                        <input type="number" step="0.1" id="epochs" value="1" required />
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="batch-size">batch_size</label>
+                        <input type="number" min="1" id="batch-size" value="1" required />
+                    </div>
+                    <div class="field">
+                        <label for="grad-accum">gradient_accumulation</label>
+                        <input type="number" min="1" id="grad-accum" value="1" required />
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="max-length">max_length</label>
+                    <input type="number" min="1" id="max-length" value="512" required />
+                </div>
+                <div class="field">
+                    <label for="precision">precision</label>
+                    <select id="precision">
+                        <option value="fp16">fp16</option>
+                        <option value="bf16">bf16</option>
+                        <option value="fp32">fp32</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="save-steps">save_steps</label>
+                    <input type="number" min="1" id="save-steps" value="100" />
+                </div>
+                <div class="actions">
+                    <button type="button" id="save-config">保存配置</button>
+                    <button type="button" id="load-config">加载配置</button>
+                </div>
+            </form>
+        </section>
+        <!-- 右侧：检查/任务 -->
+        <section class="panel" id="tasks-panel">
+            <h2>检查 & 任务</h2>
+            <div class="subsection">
+                <div id="result-summary" aria-live="polite" class="summary"></div>
+                <span id="env-status" class="badge">待检测</span>
+            </div>
+            <div class="actions right-actions">
+                <button type="button" id="validate-data">校验数据</button>
+                <button type="button" id="check-env">环境检测</button>
+                <button type="button" id="preview-plan">预览计划</button>
+                <button type="button" id="start-training" disabled>启动真实训练</button>
+            </div>
+            <div class="subsection">
+                <h3>适配器列表</h3>
+                <ul id="adapter-list"></ul>
+            </div>
+            <div class="subsection">
+                <h3>任务列表</h3>
+                <table id="jobs-table">
+                    <thead>
+                        <tr><th>ID</th><th>Status</th><th>Action</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <details class="check-details">
+                <summary>检查详情</summary>
+                <pre id="preview-output" class="output"></pre>
+            </details>
+            <div id="message" class="message"></div>
+        </section>
+    </main>
+    <script src="app.js"></script>
+</body>
+</html>

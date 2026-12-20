@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "models": {
+    "gpt-oss-120b-mxfp4": {
+      "type": "ngram-simple",
+      "size_n": 12,
+      "size_m": 48,
+      "min_hits": 1
+    },
+    "qwen3.6-35b-a3b-q8-0": {
+      "type": "ngram-simple",
+      "size_n": 12,
+      "size_m": 48,
+      "min_hits": 1
+    },
+    "qwen3.8-27b-q4-k-m": {
+      "type": "ngram-simple",
+      "size_n": 12,
+      "size_m": 48,
+      "min_hits": 1
+    }
+  }
+}

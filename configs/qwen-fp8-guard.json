@@ -1,0 +1,7 @@
+{
+  "max_reserved_gib": 54,
+  "min_available_physical_gib": 12,
+  "min_available_commit_gib": 24,
+  "abort_grace_seconds": 10,
+  "diagnostics": false
+}

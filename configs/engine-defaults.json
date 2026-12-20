@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "llama.cpp": {
+    "cache_ram_mib": 0,
+    "cache_ram_explicit": true,
+    "cache_idle_slots": false,
+    "n_batch": 4096,
+    "n_ubatch": 512
+  }
+}

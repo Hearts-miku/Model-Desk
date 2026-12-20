@@ -1,0 +1,392 @@
+/* LoRA Studio – refined styles */
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #f3f6fa;
+    color: #2b3e50;
+    font-size: 15px;
+    line-height: 1.5;
+}
+/* ---------- Header ---------- */
+header {
+    background: #1a2b3c;
+    color: #fff;
+    padding: 1rem 2rem;
+    text-align: left;
+}
+header h1 {
+    margin: 0;
+    font-size: 1.6rem;
+    font-weight: 700;
+}
+header .subtitle {
+    margin: 0.25rem 0 0;
+    font-size: 0.95rem;
+    opacity: 0.85;
+}
+/* ---------- Cards ---------- */
+.card {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    padding: 1.2rem;
+    margin: 1rem auto;
+    max-width: 1240px;
+}
+.default-dir-card {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem 1rem;
+}
+.default-dir-card h3 {
+    grid-column: 1 / -1;
+    margin: 0 0 0.3rem;
+    font-size: 1.05rem;
+    color: #1a2b3c;
+}
+.default-dir-card .field {
+    margin: 0;
+}
+.default-dir-card input {
+    width: 100%;
+    height: 38px;
+    padding: 0 0.5rem;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 0.9rem;
+}
+.default-dir-card input[readonly] {
+    background: #f8f9fa;
+    color: #555;
+}
+.default-dir-card button {
+    background: #008080;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    height: 38px;
+    padding: 0 0.7rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+    align-self: end;
+    margin-top: 0.4rem;
+}
+.default-dir-card .note {
+    grid-column: 1 / -1;
+    margin: 0.3rem 0 0;
+    font-size: 0.85rem;
+    color: #666;
+}
+/* ---------- Main layout ---------- */
+.container {
+    max-width: 1240px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+    gap: 1rem;
+    align-items: start;
+    padding: 0 2rem 2rem;
+}
+.panel {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    padding: 1.2rem;
+    min-width: 0;
+}
+/* Right panel sticky on desktop */
+#tasks-panel {
+    position: sticky;
+    top: 16px;
+}
+@media (max-width: 760px) {
+    #tasks-panel {
+        position: static;
+    }
+}
+/* ---------- Form ---------- */
+.field {
+    margin-bottom: 0.7rem;
+    display: flex;
+    flex-direction: column;
+}
+.field label {
+    margin-bottom: 0.25rem;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+.field input,
+.field select {
+    height: 38px;
+    padding: 0 0.5rem;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 0.9rem;
+}
+.field input:focus,
+.field select:focus {
+    outline: 2px solid #008080;
+    outline-offset: 1px;
+    border-color: #008080;
+}
+.grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.6rem;
+}
+.grid-2 > .field {
+    margin-bottom: 0;
+}
+h3 {
+    margin: 1rem 0 0.6rem;
+    font-size: 1rem;
+    color: #1a2b3c;
+    font-weight: 700;
+}
+h3:first-child {
+    margin-top: 0.6rem;
+}
+/* ---------- Buttons ---------- */
+.actions {
+    margin-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+.right-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.8rem;
+}
+.actions button,
+.right-actions button,
+#check-acceleration {
+    padding: 0.45rem 0.85rem;
+    border: none;
+    border-radius: 4px;
+    background: #008080;
+    color: #fff;
+    cursor: pointer;
+    font-size: 0.85rem;
+    white-space: nowrap;
+}
+.right-actions button:not(#start-training) {
+    background: transparent;
+    border: 1px solid #008080;
+    color: #008080;
+}
+.actions button:disabled,
+.right-actions button:disabled {
+    background: #bdc3c7;
+    color: #fff;
+    cursor: not-allowed;
+}
+.right-actions button:disabled {
+    background: transparent;
+    border-color: #bdc3c7;
+    color: #bdc3c7;
+}
+button:focus-visible {
+    outline: 2px solid #008080;
+    outline-offset: 2px;
+}
+/* ---------- Messages & Summary ---------- */
+.message {
+    margin-top: 0.6rem;
+    padding: 0.5rem;
+    border-radius: 4px;
+    font-size: 0.85rem;
+    display: none;
+}
+.message.info    { background: #d9edf7; color: #31708f; display: block; }
+.message.success { background: #dff0d8; color: #3c763d; display: block; }
+.message.error   { background: #f2dede; color: #a94442; display: block; }
+.summary {
+    font-size: 0.85rem;
+    color: #2b3e50;
+    margin-bottom: 0.3rem;
+    min-height: 1.2em;
+}
+.badge {
+    display: inline-block;
+    background: #f0ad4e;
+    color: #fff;
+    padding: 0.15rem 0.45rem;
+    border-radius: 3px;
+    font-size: 0.8rem;
+    margin-left: 0.3rem;
+}
+/* ---------- Output & Details ---------- */
+.output {
+    background: #f0f4f8;
+    padding: 0.7rem;
+    border-radius: 4px;
+    max-height: 250px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+    font-size: 0.8rem;
+    margin-top: 0.4rem;
+}
+.check-details {
+    margin-top: 0.6rem;
+}
+.check-details summary {
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: #008080;
+    font-weight: 600;
+}
+/* ---------- Lists & Tables ---------- */
+#adapter-list, #adapter-list li {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+#adapter-list li {
+    padding: 0.3rem 0;
+    border-bottom: 1px solid #f0f0f0;
+    font-size: 0.85rem;
+}
+#adapter-list:empty::after {
+    content: '暂无适配器';
+    color: #999;
+    font-size: 0.85rem;
+}
+#jobs-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    margin-top: 0.3rem;
+}
+#jobs-table th,
+#jobs-table td {
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid #eee;
+    text-align: left;
+}
+#jobs-table th {
+    font-weight: 600;
+    color: #1a2b3c;
+}
+#jobs-table td button {
+    padding: 0.2rem 0.5rem;
+    font-size: 0.8rem;
+    border: 1px solid #008080;
+    background: transparent;
+    color: #008080;
+    border-radius: 3px;
+    cursor: pointer;
+}
+#jobs-table td button:hover {
+    background: #008080;
+    color: #fff;
+}
+/* ---------- Manual ---------- */
+.manual-details {
+    max-width: 1240px;
+    margin: 1rem auto 0;
+}
+.manual-details[open] .manual {
+    display: block;
+}
+.manual {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    padding: 1.5rem;
+    display: none;
+}
+.manual h2 {
+    margin-top: 0;
+    font-size: 1.2rem;
+    color: #1a2b3c;
+}
+.manual h3 {
+    margin-top: 1rem;
+    font-size: 1rem;
+}
+.manual p, .manual li {
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+.manual ul, .manual ol {
+    padding-left: 1.2rem;
+}
+.manual pre {
+    background: #f0f4f8;
+    padding: 0.6rem;
+    border-radius: 4px;
+    overflow-x: auto;
+    font-size: 0.82rem;
+}
+.manual code {
+    font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+    font-size: 0.85em;
+    background: #f0f4f8;
+    padding: 0.1em 0.3em;
+    border-radius: 3px;
+}
+.manual dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.2rem 0.6rem;
+}
+.manual dt {
+    font-weight: 600;
+    color: #1a2b3c;
+}
+.manual dd {
+    margin: 0;
+    font-size: 0.88rem;
+}
+.table-wrapper {
+    overflow-x: auto;
+}
+.table-wrapper table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+}
+.table-wrapper th,
+.table-wrapper td {
+    padding: 0.4rem 0.6rem;
+    border: 1px solid #ddd;
+    text-align: left;
+}
+.table-wrapper th {
+    background: #f8f9fa;
+    font-weight: 600;
+}
+/* ---------- Responsive ---------- */
+@media (max-width: 760px) {
+    .container {
+        grid-template-columns: 1fr;
+        padding: 0 0.75rem 1rem;
+    }
+    .card,
+    .manual-details {
+        margin-left: 0.75rem;
+        margin-right: 0.75rem;
+    }
+    .default-dir-card {
+        grid-template-columns: 1fr;
+    }
+    .grid-2 {
+        grid-template-columns: 1fr;
+    }
+    .actions button,
+    .right-actions button {
+        flex: 1 1 auto;
+    }
+    header {
+        padding: 0.8rem 1rem;
+    }
+    .panel {
+        padding: 1rem;
+    }
+}

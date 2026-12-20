@@ -1,0 +1,4 @@
+# NVIDIA native Windows ARM64 CUDA 13.4 wheels. Keep these versions together.
+torch==2.14.0+cu134
+torchvision==0.29.0+cu134
+torchaudio==2.11.0+cu134

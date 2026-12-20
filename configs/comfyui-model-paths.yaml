@@ -1,0 +1,23 @@
+model_desk:
+  base_path: D:/AI models/
+  is_default: true
+  checkpoints: shared/image/checkpoints
+  diffusion_models: |
+    shared/image/diffusion_models
+    shared/video/diffusion_models
+  text_encoders: |
+    shared/image/text_encoders
+    shared/video/text_encoders
+  vae: shared/image/vae
+  loras: |
+    shared/image/loras
+    shared/video/loras
+  controlnet: shared/image/controlnet
+  clip_vision: shared/vision/clip_vision
+  detection: shared/vision/detection
+  upscale_models: shared/image/upscale_models
+  embeddings: shared/image/embeddings
+  diffusers: shared/image/diffusers
+  audio_encoders: shared/audio/audio_encoders
+  latent_upscale_models: shared/video/latent_upscale_models
+  frame_interpolation: shared/video/frame_interpolation

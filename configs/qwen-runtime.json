@@ -1,0 +1,4 @@
+{
+  "prefill_chunk_size": 2048,
+  "stream_timeout_s": 1200
+}
