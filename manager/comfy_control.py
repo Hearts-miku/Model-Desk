@@ -1,7 +1,7 @@
 """Installed as a ComfyUI custom node; GPU changes run on its prompt worker."""
 import threading
 import gc
-import hashlib
+import sqlite3
 import weakref
 import functools
 import ctypes
@@ -145,14 +145,13 @@ async def files(request):
 @PromptServer.instance.routes.get('/modeldesk/models')
 async def status(request):
     with _lock:
-        live = dict(_models)
-        observed = [r() for r in _observed if r() is not None]
-        if observed:
-            live[_ltx_id()] = list({p.clone_base_uuid: p for p in live.get(_ltx_id(), []) + observed}.values())
-        models = [{'id': key, 'components': len(patchers),
-                   'gpu_bytes': sum(p.loaded_size() for p in patchers),
-                   'weight_bytes': sum(p.model_size() for p in patchers)}
-                  for key, patchers in live.items()]
+        live = _live()
+        models = []
+        for key, patchers in live.items():
+            unique = _exclusive(live, key)
+            models.append({'id': key, 'components': len(patchers),
+                           'gpu_bytes': sum(_gpu_size(p) for p in unique),
+                           'weight_bytes': sum(p.model_size() for p in patchers)})
     return web.json_response({'version': 1, 'models': models})
 
 
@@ -209,22 +208,15 @@ class ModelDeskUnload:
 
     def run(self, suite_id):
         with _lock:
-            patchers = list(_models.get(suite_id, []))
-            if suite_id == _ltx_id():
-                patchers += [r() for r in _observed if r() is not None]
-            # Other managed suites may share the same encoder/VAE instance.
-            shared = {p.clone_base_uuid for key, ps in _models.items() if key != suite_id for p in ps}
-        # Never hold the registry lock during GPU/CPU transfers: HTTP status
-        # runs on the event loop and must remain responsive while unloading.
+            patchers = _exclusive(_live(), suite_id)
+            names = _names.get(suite_id, set())
         for patcher in patchers:
-            if patcher.clone_base_uuid not in shared:
-                mm.unload_model_and_clones(patcher)
+            mm.unload_model_and_clones(patcher, unload_additional_models=False)
         with _lock:
             _models.pop(suite_id, None)
-        if suite_id == _ltx_id():
-            for executor in list(_executors):
-                _evict_ltx(executor.caches.outputs)
-            _observed.clear()
+            _observed.pop(suite_id, None)
+        for executor in list(_executors):
+            _evict(executor.caches.outputs, names)
         patchers.clear()
         if 'patcher' in locals(): del patcher
         gc.collect()
@@ -237,41 +229,82 @@ NODE_DISPLAY_NAME_MAPPINGS = {'ModelDeskPreload': 'Model Desk 启动模型', 'Mo
 
 # Observe real workflow outputs without retaining model weights ourselves.
 _executors = weakref.WeakSet()
-_observed = []
-_LTX_FILES = {
-    'ltx-2.5-22b-distilled-transformer-bf16.safetensors',
-    'gemma4-12b-with-proj-ltx-2.5-bf16.safetensors',
-    'ltx-2.5-video-vae-bf16.safetensors', 'ltx-2.5-audio-vae-bf16.safetensors',
-    'ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors',
-}
+_observed = {}
+_names = {}
 
-def _ltx_id():
-    path = str(Path('shared/video/diffusion_models/ltx-2.5-22b-distilled-transformer-bf16.safetensors'))
-    return hashlib.sha256(('comfy-suite:' + path).lower().encode()).hexdigest()[:20]
 
-def _ltx_key(value):
-    if isinstance(value, str): return value in _LTX_FILES
-    if isinstance(value, (tuple, list, frozenset, set)): return any(_ltx_key(v) for v in value)
+def _catalog():
+    # Read the same IDs as the desktop, including external model roots.
+    db = Path(__file__).resolve().parents[3] / 'manager.sqlite3'
+    owners = {}
+    if not db.is_file():
+        return {}
+    try:
+        with sqlite3.connect(db.as_uri() + '?mode=ro', uri=True, timeout=0.2) as conn:
+            for mid, payload in conn.execute('SELECT id, payload FROM models'):
+                model = json.loads(payload)
+                if model.get('backend') == 'comfyui' and not model.get('missing'):
+                    for file in model['files']:
+                        owners.setdefault(Path(file['path']).name, set()).add(mid)
+        conn.close()
+    except (sqlite3.Error, ValueError, KeyError):
+        logging.exception('Model Desk cannot read model index')
+        return {}
+    result = {}
+    for name, ids in owners.items():
+        if len(ids) == 1:
+            result.setdefault(next(iter(ids)), set()).add(name)
+    return result
+
+
+def _live():
+    live = {k: list(v) for k, v in _models.items()}
+    for key, refs in _observed.items():
+        for ref in refs:
+            p = ref()
+            if p is not None:
+                live.setdefault(key, []).append(p)
+    return live
+
+
+def _exclusive(live, key):
+    shared = {p.clone_base_uuid for k, ps in live.items() if k != key for p in ps}
+    return list({p.clone_base_uuid: p for p in live.get(key, [])
+                 if p.clone_base_uuid not in shared}.values())
+
+
+def _gpu_size(p):
+    for loaded in list(mm.current_loaded_models):
+        current = loaded.model
+        if current is not None and current.clone_base_uuid == p.clone_base_uuid:
+            if getattr(loaded.device, 'type', 'cpu') not in ('cpu', 'meta'):
+                return max(0, current.loaded_size())
+    return 0
+
+
+def _matches(value, names):
+    if isinstance(value, str): return value in names
+    if isinstance(value, (tuple, list, frozenset, set)): return any(_matches(v, names) for v in value)
     return False
 
 def _patchers(value):
     if isinstance(value, (tuple, list)):
         for item in value: yield from _patchers(item)
     elif hasattr(value, 'clone_base_uuid'): yield value
-    elif hasattr(value, 'patcher'): yield value.patcher
+    elif hasattr(getattr(value, 'patcher', None), 'clone_base_uuid'): yield value.patcher
 
-def _cache_patchers(cache):
+def _cache_patchers(cache, names):
     for key, entry in list(getattr(cache, 'cache', {}).items()):
-        if _ltx_key(key): yield from _patchers(getattr(entry, 'outputs', entry))
-    for child in getattr(cache, 'subcaches', {}).values(): yield from _cache_patchers(child)
+        if _matches(key, names): yield from _patchers(getattr(entry, 'outputs', entry))
+    for child in getattr(cache, 'subcaches', {}).values(): yield from _cache_patchers(child, names)
 
-def _evict_ltx(cache):
+def _evict(cache, names):
     for key in list(getattr(cache, 'cache', {})):
-        if _ltx_key(key):
+        if _matches(key, names):
             del cache.cache[key]
             for attr in ('used_generation', 'timestamps', 'children'):
                 getattr(cache, attr, {}).pop(key, None)
-    for child in getattr(cache, 'subcaches', {}).values(): _evict_ltx(child)
+    for child in getattr(cache, 'subcaches', {}).values(): _evict(child, names)
 
 _original_execute = execution.PromptExecutor.execute
 
@@ -287,8 +320,20 @@ def _execute_and_observe(self, *args, **kwargs):
             return _original_execute(self, *args, **kwargs)
     finally:
         _stage_local.ids = previous_stage
-        with _lock:
-            found = {id(p): p for executor in list(_executors) for p in _cache_patchers(executor.caches.outputs)}
-            _observed[:] = [weakref.ref(p) for p in found.values()]
+        try:
+            catalog = _catalog()
+            observed = {}
+            for key, names in catalog.items():
+                found = {id(p): p for executor in list(_executors)
+                         for p in _cache_patchers(executor.caches.outputs, names)}
+                if found:
+                    observed[key] = [weakref.ref(p) for p in found.values()]
+            with _lock:
+                _names.clear()
+                _names.update(catalog)
+                _observed.clear()
+                _observed.update(observed)
+        except Exception:
+            logging.exception('Model Desk cannot inspect workflow cache')
 
 execution.PromptExecutor.execute = _execute_and_observe

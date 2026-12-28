@@ -20,5 +20,5 @@ with zipfile.ZipFile(payload, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         info.compress_type=zipfile.ZIP_DEFLATED
         z.writestr(info,p.read_bytes())
 digest=hashlib.sha256(payload.read_bytes()).hexdigest()
-(OUT/'PayloadInfo.cs').write_text('namespace ModelDesk { internal static class PayloadInfo { public const string Version = "v0.9.0-'+digest[:16]+'"; } }',encoding='utf-8')
+(OUT/'PayloadInfo.cs').write_text('namespace ModelDesk { internal static class PayloadInfo { public const string Version = "v0.10.0-'+digest[:16]+'"; } }',encoding='utf-8')
 print('Payload:',payload.stat().st_size,'bytes',digest)

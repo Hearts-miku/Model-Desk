@@ -139,9 +139,12 @@ class EstimateTests(unittest.TestCase):
         }])
         params = {'model_engine': 'llama.cpp', 'model_name': 'qwen4-35b-a3b', 'n_gpu_layers': 41,
                   'context_length': 1048576}
-        default = estimate_model(self.root, model, params)
+        default = estimate_model(self.root, model, dict(params, ngram_table_placement='auto'))
         offloaded = estimate_model(self.root, model, dict(params, ngram_table_cpu=True))
-        self.assertAlmostEqual(default['gpu_gib'] - offloaded['gpu_gib'], shard_bytes/GIB, delta=0.1)
-        self.assertAlmostEqual(offloaded['host_loading_gib'] - default['host_loading_gib'], shard_bytes/GIB, places=2)
-        self.assertEqual(offloaded['commit_gib'], default['commit_gib'])
+        on_gpu = estimate_model(self.root, model, dict(params, ngram_table_placement='gpu'))
+        self.assertEqual(default['gpu_gib'], offloaded['gpu_gib'])
+        self.assertAlmostEqual(on_gpu['gpu_gib'] - offloaded['gpu_gib'], shard_bytes/GIB, delta=0.1)
+        self.assertEqual(offloaded['host_loading_gib'], default['host_loading_gib'])
+        self.assertEqual(on_gpu['host_loading_gib'], offloaded['host_loading_gib'])
+        self.assertAlmostEqual(on_gpu['commit_gib'] - offloaded['commit_gib'], shard_bytes/GIB, delta=0.1)
         self.assertEqual(offloaded['cache_gib'], 25.1)

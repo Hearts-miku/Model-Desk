@@ -27,6 +27,14 @@ class ComfyControlTests(unittest.TestCase):
         self.assertEqual(prompt['desk_clip']['inputs']['type'], 'qwen_image')
         self.assertEqual(comfy_prompt(self.model, True)['desk_stop']['inputs']['suite_id'], self.model['id'])
 
+    def test_release_only_for_resident_gpu_and_idle_queue(self):
+        for size, busy, visible, enabled in [(0,0,False,False),(1,0,True,True),(100,1,True,False)]:
+            backend = dict(self.before, online=True, pending=busy,
+                           managed_models=[{'id':self.model['id'], 'gpu_bytes':size}])
+            r = runtime_status(self.model, {'comfyui':backend}, {}, [])
+            self.assertFalse(r['can_start'])
+            self.assertEqual((r['show_release'], r['can_stop']), (visible, enabled))
+
     def test_busy_queue_blocks_before_mutation(self):
         self.before['running'] = 1
         with patch('adapters.probe', return_value=self.before), patch('adapters.request') as request:
@@ -61,7 +69,7 @@ class ComfyControlTests(unittest.TestCase):
         self.assertEqual(status['state'], 'starting'); self.assertFalse(status['can_start'])
 
     def test_transient_history_timeout_does_not_report_false_failure(self):
-        self.before['managed_models'] = [{'id': self.model['id']}]
+        self.before['managed_models'] = [{'id': self.model['id'], 'gpu_bytes': 1024}]
         responses = iter([{'prompt_id':'test'}, TimeoutError(),
                           {'test':{'status':{'completed':True}}}, {'models':[]}])
         def request(*args, **kwargs):

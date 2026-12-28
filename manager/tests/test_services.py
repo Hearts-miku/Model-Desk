@@ -82,7 +82,7 @@ class ServiceTests(unittest.TestCase):
         shutil.copytree(workspace/'tools/python', self.root/'tools/python')
         shutil.copytree(workspace/'tools/python', self.root/'tools/backends/comfyui/env')
         (self.root/'manager').mkdir()
-        for name in ['services.py','core.py','model_suites.py']:
+        for name in ['services.py','core.py','model_suites.py','model_roots.py']:
             shutil.copy2(workspace/'manager'/name, self.root/'manager'/name)
         # Real processes, without binding a backend port or loading any model.
         marker = self.root/'data/descendants.json'

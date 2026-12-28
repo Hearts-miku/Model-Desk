@@ -10,6 +10,7 @@ import sqlite3
 import time
 import uuid
 from model_suites import COMPONENT_DIRS, group_comfy_suites
+from model_roots import active_roots, model_path
 
 KINDS = {"llm", "vision", "image", "video", "audio", "embedding", "rerank", "unknown"}
 WEIGHTS = {".gguf", ".safetensors", ".bin", ".pt", ".pth", ".onnx", ".ckpt"}
@@ -84,7 +85,7 @@ class Store:
         with self.connect() as db:
             db.execute("INSERT OR REPLACE INTO models VALUES (?,?)", (model['id'], json.dumps(model, ensure_ascii=False)))
 
-    def replace_inventory(self, models):
+    def replace_inventory(self, models, extra_roots=None):
         old = {m['id']: m for m in self.models()}
         represented = {f['path'] for m in models for f in m['files']}
         represented.update(c['path'] for m in models for c in m.get('components', []))
@@ -94,6 +95,8 @@ class Store:
             if prev.get('signature') == m['signature'] and prev.get('sha256'):
                 m['sha256'] = prev['sha256']
         for m in old.values():
+            if extra_roots is not None and m.get('model_root') and m['model_root'] not in extra_roots:
+                continue
             # Auxiliary GGUFs from older scans must not return as missing models.
             if is_vision_projector(m.get('path', '')) or m.get('component_role') == 'vision_projector':
                 continue
@@ -220,7 +223,7 @@ VOICE_RECIPES = {
 }
 
 
-def voice_suite(root, base, meta, recipe):
+def voice_suite(index_path, base, meta, recipe):
     model_id, title, roles, extra_files = recipe
     components, records, absent = [], [], []
     support = ["tokenizer.json", "embeddings/text_embedding_projected.npy",
@@ -233,14 +236,14 @@ def voice_suite(root, base, meta, recipe):
         if present:
             stat = file.stat()
             size = stat.st_size
-            records.append(dict(path=str(file.relative_to(root)), bytes=size, mtime_ns=stat.st_mtime_ns))
+            records.append(dict(path=index_path(file), bytes=size, mtime_ns=stat.st_mtime_ns))
         if not size:
             absent.append(name)
         if name in roles:
-            components.append(dict(name=name, role=roles[name], path=str(file.relative_to(root)),
+            components.append(dict(name=name, role=roles[name], path=index_path(file),
                                    bytes=size, missing=not size))
     return dict(id=model_id, name=title,
-                backend="qwen_tts_gui", path=str(base.relative_to(root)), type="audio", asset_kind="suite",
+                backend="qwen_tts_gui", path=index_path(base), type="audio", asset_kind="suite",
                 format="GGUF + ONNX", quantization="Q5_K_M / Q8_0 / FP16", source=meta.get("source",""),
                 version=meta.get("version",""), bytes=sum(f["bytes"] for f in records), files=records,
                 components=components, complete=not absent, missing=False, missing_files=absent,
@@ -248,13 +251,30 @@ def voice_suite(root, base, meta, recipe):
                 scanned_at=time.time())
 
 
-def scan(root: Path, *, shared_only=False):
+def scan(root: Path, *, shared_only=False, extra_roots=None):
     """No weight deserialization; symlinks/junctions and cache trees are excluded."""
-    models, warnings = [], []
     root = root.resolve()
+    warnings = []
+    models = _scan_tree(root, root/'shared' if shared_only else root, warnings)
+    if not shared_only:
+        for directory in active_roots(root, extra_roots, warnings):
+            extra = _scan_tree(directory, directory, warnings, external=True)
+            for model in extra:
+                model['model_root'] = str(directory)
+            models.extend(extra)
+    return models, warnings
+
+
+def _scan_tree(root, start, warnings, external=False):
+    models = []
+    # Preserve existing workspace IDs and paths. External paths are absolute,
+    # so two identical layouts on different drives never share a profile.
+    def index_path(path):
+        return str(path if external else path.relative_to(root))
+
     def error(exc):
         warnings.append(str(exc))
-    for current, dirs, files in os.walk(root/'shared' if shared_only else root, followlinks=False, onerror=error):
+    for current, dirs, files in os.walk(start, followlinks=False, onerror=error):
         base = Path(current)
         dirs[:] = [d for d in dirs if d.lower() not in SKIP and not (base/d).is_symlink() and not (base/d).is_junction()]
         if base.is_symlink() or base.is_junction() or not inside(base, root):
@@ -269,9 +289,13 @@ def scan(root: Path, *, shared_only=False):
             p = base/name
             if p.suffix.lower() in WEIGHTS and not p.is_symlink() and inside(p, root):
                 weight_files.append(p)
-        recipe = VOICE_RECIPES.get(base.relative_to(root))
+        relative = base.relative_to(root)
+        recipe = VOICE_RECIPES.get(relative) or (VOICE_RECIPES.get('shared' / relative) if external else None)
         if recipe and any(p.name in recipe[2] for p in weight_files):
-            models.append(voice_suite(root, base, meta, recipe))
+            suite = voice_suite(index_path, base, meta, recipe)
+            if external:
+                suite['id'] = hashlib.sha256(('voice:'+str(base)).lower().encode()).hexdigest()[:20]
+            models.append(suite)
             weight_files = [p for p in weight_files if p.name not in recipe[2]]
         # Diffusers pipelines are one asset, including nested components.
         if 'model_index.json' in files:
@@ -299,16 +323,16 @@ def scan(root: Path, *, shared_only=False):
             for p in paths:
                 try:
                     s = p.stat()
-                    records.append({'path': str(p.relative_to(root)), 'bytes': s.st_size, 'mtime_ns': s.st_mtime_ns})
+                    records.append({'path': index_path(p), 'bytes': s.st_size, 'mtime_ns': s.st_mtime_ns})
                 except OSError as exc:
                     warnings.append(str(exc))
             if not records:
                 continue
             first = root/records[0]['path']
             is_gguf = first.suffix.lower() == '.gguf'
-            rel = str(first.relative_to(root)) if is_gguf or comfy_component else str(base.relative_to(root))
+            rel = index_path(first if is_gguf or comfy_component else base)
             # Split GGUF groups have a stable ID independent of which shard is present.
-            key = str(base.relative_to(root)/group) if is_gguf else rel
+            key = index_path(base/group) if is_gguf else rel
             complete = True
             match = re.search(r'-(\d{5})-of-(\d{5})\.gguf$', first.name, re.I)
             if match:
@@ -321,7 +345,7 @@ def scan(root: Path, *, shared_only=False):
             models.append({
                 'id': hashlib.sha256(key.lower().encode()).hexdigest()[:20],
                 'name': str(meta.get('name') or (first.stem if comfy_component else group.removesuffix('.gguf') if is_gguf else base.name)),
-                'path': rel, 'type': kind_for(base, config, meta),
+                'path': rel, 'type': kind_for(relative if external else base, config, meta),
                 'format': 'GGUF' if is_gguf else ('Diffusers' if 'model_index.json' in files else '/'.join(sorted({p.suffix[1:] for p in paths}))),
                 'quantization': str(meta.get('quantization') or (quant[0] if quant else '未识别')),
                 'source': str(meta.get('source', '')), 'version': str(meta.get('version', '')),
@@ -329,7 +353,7 @@ def scan(root: Path, *, shared_only=False):
                 'signature': hashlib.sha256(json.dumps(records, sort_keys=True).encode()).hexdigest(),
                 'complete': complete, 'missing': False, 'scanned_at': time.time(),
             })
-    return group_comfy_suites(models), warnings
+    return group_comfy_suites(models, root) if external else group_comfy_suites(models)
 
 def hash_model(root, model, report=None):
     total = sum(f['bytes'] for f in model['files'])
@@ -337,9 +361,7 @@ def hash_model(root, model, report=None):
     last_percent = -1
     hashes = {}
     for rec in model['files']:
-        path = root/rec['path']
-        if not inside(path, root) or path.is_symlink():
-            raise ValueError('文件路径越界或是链接')
+        path = model_path(root, rec['path'])
         before = path.stat()
         if (before.st_size, before.st_mtime_ns) != (rec['bytes'], rec['mtime_ns']):
             raise ValueError('文件已变化，请重新扫描')

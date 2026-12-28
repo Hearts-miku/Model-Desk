@@ -37,7 +37,7 @@ def run_comfy(endpoint, model, stop_event, root, stopping=False, progress=lambda
         raise ValueError('ComfyUI 尚未启用模型控制节点，请在空闲时重启 ComfyUI 后端')
     if before.get('running') or before.get('pending'):
         raise ValueError('ComfyUI 有运行或排队任务，请完成后再启停模型')
-    registered = any(m['id'] == model['id'] for m in before.get('managed_models', []))
+    registered = any(m['id'] == model['id'] and (not stopping or (m.get('gpu_bytes') or 0) > 0) for m in before.get('managed_models', []))
     if registered == (not stopping):
         progress('后端模型列表已符合请求状态')
         return {'already_in_state': True}
@@ -107,7 +107,6 @@ def runtime_status(model, backends, profiles, jobs):
     owned_vllm = kind == 'vllm' and backend.get('service',{}).get('managed') and backend.get('service',{}).get('uid') == uid
     active = next((j for j in jobs if j['payload'].get('model_id') == model['id'] and
                    j['kind'] in {'model_start', 'model_stop', 'load'} and j['state'] in {'queued', 'running', 'waiting'}), None)
-    supported = kind != 'comfyui' or model.get('name') in {'Qwen-Image-2.1', 'Qwen-Image-2.1-Turbo', 'LTX-2.5 Distilled'}
     known = backend.get('online', False)
     state = 'running' if known and loaded else 'stopped' if known else 'offline'
     label = '已启动' if state == 'running' else '未启动' if known else '后端未连接'
@@ -117,19 +116,29 @@ def runtime_status(model, backends, profiles, jobs):
         label += ' · vLLM'
     elif (profile or {}).get('parameters', {}).get('model_engine') == 'llama.cpp':
         label += ' · llama.cpp'
-    if loaded and kind == 'comfyui':
-        gpu_bytes = loaded.get('gpu_bytes', 0)
-        label += f' · GPU {gpu_bytes/1024**3:.1f} GiB' if gpu_bytes else ' · 已加载，按需使用 GPU'
-    if kind == 'comfyui' and known and not backend.get('model_control'):
-        state, label = 'unavailable', '需重启 ComfyUI 启用模型控制'
+    comfy = kind == 'comfyui'
+    gpu = (loaded or {}).get('gpu_bytes') or 0
+    release = bool(comfy and known and backend.get('model_control') and gpu > 0)
+    if comfy and known:
+        state, label = 'stopped', '按需加载'
+        if release:
+            state = 'running'
+            label = f'GPU {gpu/1024**3:.2f} GiB' if gpu >= 1024**3 else f'GPU {max(1, round(gpu/1024**2))} MiB'
+        elif not backend.get('model_control'):
+            state, label = 'unavailable', '需重启 ComfyUI 启用模型控制'
     if active:
         state = 'stopping' if active['kind'] == 'model_stop' else 'starting'
         label = ('停止中' if state == 'stopping' else '启动中') if active['state'] == 'running' else '等待资源' if active['state'] == 'waiting' else '已排队'
+        if comfy and state == 'stopping':
+            label = '释放中'
     latest = next((j for j in jobs if j['payload'].get('model_id') == model['id'] and j['kind'] in {'model_start', 'model_stop', 'load'}), None)
     error = latest['message'] if latest and latest['state'] == 'failed' else ''
+    if comfy and (not release or not latest or latest['kind'] != 'model_stop'):
+        error = ''
     if error and not active and not loaded:
         label = '操作失败 · 可重试'
     return {'backend': kind, 'state': state, 'label': label, 'error': error,
             'needs_profile': kind == 'xinference' and not profile,
-            'can_start': supported and not active and not loaded and not owned_vllm and not model['missing'] and model['complete'] and state != 'unavailable',
-            'can_stop': bool((known and loaded or owned_vllm) and not active)}
+            'show_release': release,
+            'can_start': not comfy and not active and not loaded and not owned_vllm and not model['missing'] and model['complete'] and state != 'unavailable',
+            'can_stop': (release and not active and not backend.get('running') and not backend.get('pending')) if comfy else bool((known and loaded or owned_vllm) and not active)}

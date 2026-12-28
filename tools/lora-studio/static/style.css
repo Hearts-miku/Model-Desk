@@ -291,15 +291,11 @@ button:focus-visible {
     max-width: 1240px;
     margin: 1rem auto 0;
 }
-.manual-details[open] .manual {
-    display: block;
-}
 .manual {
     background: #fff;
     border-radius: 12px;
     box-shadow: 0 1px 3px rgba(0,0,0,0.08);
     padding: 1.5rem;
-    display: none;
 }
 .manual h2 {
     margin-top: 0;
@@ -390,3 +386,53 @@ button:focus-visible {
         padding: 1rem;
     }
 }
+
+#language {
+    float: right;
+    margin: 0.15rem 0 0.5rem 1rem;
+    border-radius: 6px;
+    padding: 0.4rem 0.65rem;
+    color: #fff;
+    border: 1px solid #7693a8;
+    background: #253d52;
+    font: inherit;
+    font-size: 0.875rem;
+}
+.manual[hidden] { display: none; }
+.field, .field input, .field select { min-width: 0; }
+.field label, .note { overflow-wrap: anywhere; }
+
+/* Keep read-only values selectable and distinguish them by shape as well as color. */
+body :is(input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=submit]),select):where(:not(#language)) {
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 12px;
+  font: inherit;
+  border-radius: 7px;
+  color: #172632;
+}
+body select:not([multiple]):not([id=language]) {
+  appearance: none;
+  padding-right: 34px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23277065' stroke-width='1.7'/%3E%3C/svg%3E") right 12px center no-repeat;
+}
+@media (forced-colors: active) {
+  body select:not([multiple]):not([id=language]) { appearance: auto; background-image: none; }
+}
+body :is(input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=submit]),textarea,select) {
+  border-color: #659b94;
+  background-color: #fff;
+}
+body :is(input,textarea,select):is([readonly],:disabled) {
+  background-color: #edf1f4;
+  color: #485c69;
+  border: 1px solid transparent;
+  border-left: 3px solid #8599a6;
+  cursor: default;
+}
+body :is(input,textarea,select):disabled { cursor: not-allowed; }
+body :is(input,textarea,select):focus-visible {
+  outline: 2px solid #087668;
+  outline-offset: 2px;
+}
+body :is(input,textarea)[readonly]:focus-visible { outline-color: #627985; }

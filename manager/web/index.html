@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Model Desk · 本地模型管理</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script><script defer src="/launch-editor.js"></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Model Desk · 本地模型管理</title><link rel="stylesheet" href="/style.css"><script defer src="/language.js"></script><script defer src="/app.js"></script><script defer src="/launch-editor.js"></script></head>
 <body>
 <aside class="sidebar">
   <a class="brand" href="#overview"><span class="brand-mark">M</span><span>Model Desk<small>本地 AI 工作台</small></span></a>
@@ -12,10 +12,10 @@
     <button data-page="jobs" class="nav"><span>≡</span>任务与记录</button>
     <button data-page="settings" class="nav"><span>⚙</span>设置</button>
   </nav>
-  <div class="sidebar-bottom"><span class="status-dot"></span>仅本机访问<small id="root-label">D:\AI models</small><div class="version">LOCAL WORKSPACE / 0.9.0</div></div>
+  <div class="sidebar-bottom"><span class="status-dot"></span>仅本机访问<small id="root-label">D:\AI models</small><div class="version">LOCAL WORKSPACE / 0.10.0</div></div>
 </aside>
 <main>
-  <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <strong id="breadcrumb">总览</strong></div><div class="connection"><span id="connection-dot" class="status-dot"></span><span id="connection">正在连接</span><time id="last-updated"></time></div></header>
+  <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <strong id="breadcrumb">总览</strong></div><div class="connection"><select id="language" aria-label="界面语言"><option lang="zh-CN" value="zh-CN">简体中文</option><option lang="en" value="en">English</option></select><span id="connection-dot" class="status-dot"></span><span id="connection">正在连接</span><time id="last-updated"></time></div></header>
   <div id="page"><div class="loading">正在读取本机状态…</div></div>
   <footer>Model Desk <span>·</span> 数据保存在本机 <span>·</span> 模型由你选择与下载</footer>
 </main>

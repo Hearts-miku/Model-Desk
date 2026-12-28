@@ -16,7 +16,8 @@
 .category-heading>span{font-size:12px;color:#71878f}
 .launch-section{border-top:1px solid #e3eae8;margin-top:18px;padding-top:12px}.launch-section summary{cursor:pointer;color:#087f70;margin-bottom:14px;font-weight:600}
 .launch-actions{position:sticky;bottom:0;background:#fff;border-top:1px solid #e3eae8;padding:14px 25px;display:flex;gap:10px;flex-wrap:wrap}
-[data-launch-wrapper][hidden],#launch-engine-section[hidden]{display:none}
+[data-launch-wrapper][hidden],#launch-engine-section[hidden],#launch-ngram-warning[hidden]{display:none}
+#launch-ngram-warning{color:#78531a;font-size:12px;overflow-wrap:anywhere}
 
 .model-uid{display:flex;align-items:center;gap:12px;margin:12px 0}.model-uid>span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px}.model-uid>button{flex-shrink:0}
 
@@ -25,3 +26,47 @@ progress.job-active{appearance:auto;accent-color:var(--teal)}
 .job-history summary{cursor:pointer;color:var(--teal);margin-top:6px}.job-history ol{padding-left:18px}.job-history li{margin:6px 0}.job-history time{color:var(--muted);font-variant-numeric:tabular-nums}
 
 .legend{flex-wrap:wrap;row-gap:8px}.history-metric{margin-top:16px}.chart-wrap.metric-chart{height:110px;margin-top:6px}.power-color{color:#be832c}
+
+#language{width:auto;padding:6px 9px;margin-right:16px;font-size:12px;color:var(--teal)}
+:lang(en) .actions,:lang(en) .legend{flex-wrap:wrap}
+html:lang(en) .pill{white-space:normal}
+@media(max-width:650px){.topbar{flex-wrap:wrap;height:auto;min-height:52px;gap:8px;padding-block:8px}.connection{margin-left:auto}}
+
+.model-root-row{display:flex;align-items:baseline;gap:10px}
+.model-root-row input{flex:1;min-width:0}
+.model-root-row button{flex:none}
+
+/* Keep read-only values selectable and distinguish them by shape as well as color. */
+body :is(input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=submit]),select):where(:not(#language)) {
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 12px;
+  font: inherit;
+  border-radius: 7px;
+  color: #172632;
+}
+body select:not([multiple]):not([id=language]) {
+  appearance: none;
+  padding-right: 34px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23277065' stroke-width='1.7'/%3E%3C/svg%3E") right 12px center no-repeat;
+}
+@media (forced-colors: active) {
+  body select:not([multiple]):not([id=language]) { appearance: auto; background-image: none; }
+}
+body :is(input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=submit]),textarea,select) {
+  border-color: #659b94;
+  background-color: #fff;
+}
+body :is(input,textarea,select):is([readonly],:disabled) {
+  background-color: #edf1f4;
+  color: #485c69;
+  border: 1px solid transparent;
+  border-left: 3px solid #8599a6;
+  cursor: default;
+}
+body :is(input,textarea,select):disabled { cursor: not-allowed; }
+body :is(input,textarea,select):focus-visible {
+  outline: 2px solid #087668;
+  outline-offset: 2px;
+}
+body :is(input,textarea)[readonly]:focus-visible { outline-color: #627985; }

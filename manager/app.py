@@ -20,10 +20,12 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from core import Store, atomic_json, hash_model, inside, read_json, scan
+from core import Store, atomic_json, hash_model, read_json, scan
+from model_roots import InvalidModelPath, active_roots, model_path, validate_roots
 from telemetry import Telemetry
 from gpu_memory import memory_budget, check_load_budget, check_commit_budget
 from model_budget import estimate_model
+from ngram_placement import gpu_placement_warning
 import adapters
 import llamacpp_backend
 from vllm_backend import Vllm, selected as uses_vllm, ENDPOINT as VLLM_ENDPOINT
@@ -31,7 +33,7 @@ from services import Services, PORTS
 from model_suites import inventory_summary
 from model_control import runtime_status, run_comfy
 from categories import directory_category, catalogue_categories
-from launch_config import SCHEMA as LAUNCH_SCHEMA, validate_parameters
+from launch_config import SCHEMA as LAUNCH_SCHEMA, normalize_ngram_placement, validate_parameters
 from model_delete import deletion_plan, assert_stopped, remove_files
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,7 +44,7 @@ DEFAULT = {
         'xinference': {'endpoint':'http://127.0.0.1:9997','enabled':True},
         'comfyui': {'endpoint':'http://127.0.0.1:8188','enabled':True},
         'vllm': {'endpoint':VLLM_ENDPOINT,'enabled':True},
-    }, 'profiles':{}
+    }, 'profiles':{}, 'extra_model_roots':[]
 }
 
 class App:
@@ -50,7 +52,14 @@ class App:
         self.root = root.resolve()
         self.config_path = self.root/'configs'/'manager.json'
         self.config = read_json(self.config_path, deepcopy(DEFAULT))
+        for profile in self.config['profiles'].values():
+            if 'parameters' in profile:
+                profile['parameters'] = normalize_ngram_placement(profile['parameters'])
+            for engine, params in profile.get('engine_profiles', {}).items():
+                profile['engine_profiles'][engine] = normalize_ngram_placement(params)
         self.config.setdefault('reserve_system_gib', 16)
+        if not isinstance(self.config.get('extra_model_roots'), list):
+            self.config['extra_model_roots'] = []
         interval = self.config.get('refresh_seconds')
         if type(interval) is not int or interval not in (1, 3, 5):
             self.config['refresh_seconds'] = DEFAULT['refresh_seconds']
@@ -138,24 +147,34 @@ class App:
     def snapshot(self):
         with self.lock:
             cfg, backends = deepcopy(self.config), deepcopy(self.backends)
-        models = self.store.models()
+        roots = active_roots(self.root, cfg['extra_model_roots'])
+        models = [m for m in self.store.models()
+                  if not m.get('model_root') or m['model_root'] in cfg['extra_model_roots']]
         jobs = self.store.jobs()
         for model in models:
             profile = cfg['profiles'].get(model['id'])
-            model['memory_estimate'] = estimate_model(self.root, model, profile.get('parameters') if profile else None)
+            if model.get('model_root') and Path(model['model_root']) not in roots:
+                model['missing'] = True
+            parameters = profile.get('parameters') if profile else None
+            try:
+                model['memory_estimate'] = estimate_model(self.root, model, parameters, roots=roots)
+            except (InvalidModelPath, OSError):
+                # A folder replaced with a link must not break the Settings page.
+                model['missing'] = True
+                model['memory_estimate'] = estimate_model(self.root, model, parameters, roots=roots)
             if profile:
                 profile['estimated_gpu_gib'] = model['memory_estimate']['gpu_gib']
                 profile['memory_estimate'] = model['memory_estimate']
             model['directory_category'] = directory_category(model)
             model['runtime'] = runtime_status(model, backends, cfg['profiles'], jobs)
-        return {'version':'0.9.0', 'root':str(self.root), 'token':self.token,
+        return {'version':'0.10.0', 'root':str(self.root), 'token':self.token,
                 'hardware':self.telemetry.hardware, 'telemetry':self.telemetry.sample,
                 'memory_budget':memory_budget(self.telemetry.sample, cfg['reserve_system_gib']),
                 'backends':backends, 'settings':cfg, 'models':models, 'inventory':inventory_summary(models),
                 'launch_schema':LAUNCH_SCHEMA, 'model_categories':catalogue_categories(models), 'jobs':jobs, 'now':time.time()}
 
     def save_settings(self, data):
-        reserve = float(data.get('reserve_gpu_gib',8))
+        reserve = float(data.get('reserve_gpu_gib', self.config['reserve_gpu_gib']))
         if not math.isfinite(reserve) or not 2 <= reserve <= 64:
             raise ValueError('GPU 预留空间必须在 2–64 GiB 之间')
         system_reserve = float(data.get('reserve_system_gib', self.config.get('reserve_system_gib', 16)))
@@ -168,17 +187,38 @@ class App:
                 raise ValueError('刷新频率必须为 1、3 或 5 秒')
             cfg['refresh_seconds'] = interval
             for kind in DEFAULT['backends']:
-                b = data['backends'].get(kind, cfg['backends'][kind])
+                b = data.get('backends', {}).get(kind, cfg['backends'][kind])
                 if kind == 'vllm' and b['endpoint'] != VLLM_ENDPOINT:
                     raise ValueError('vLLM 仅使用专用本机端口 18000')
                 cfg['backends'][kind] = {'endpoint':adapters.validate_endpoint(str(b['endpoint'])), 'enabled':bool(b['enabled'])}
             cfg['reserve_gpu_gib'] = reserve
             cfg['reserve_system_gib'] = system_reserve
+            previous = cfg['extra_model_roots']
+            if 'extra_model_roots' in data:
+                if data.get('previous_model_roots', previous) != previous:
+                    raise ValueError('模型目录已在其他窗口变更，请重新打开设置')
+                cfg['extra_model_roots'] = validate_roots(self.root, data['extra_model_roots'], previous)
+            removed = set(previous) - set(cfg['extra_model_roots'])
+            if removed:
+                with self.store.connect() as db:
+                    busy = {json.loads(row[0]).get('model_id') for row in db.execute(
+                        "SELECT payload FROM jobs WHERE state IN ('queued','waiting','running')")}
+                for model in self.store.models():
+                    if model.get('model_root') in removed:
+                        status = runtime_status(model, self.backends, cfg['profiles'], [])
+                        if status['can_stop'] or model['id'] in busy:
+                            raise ValueError('目录中的模型正在使用，请先停止模型并等待相关任务完成')
             atomic_json(self.config_path,cfg)
             changed = self.config['refresh_seconds'] != interval
             self.config = cfg
+            if previous != cfg['extra_model_roots']:
+                with self.store.connect() as db:
+                    db.executemany("DELETE FROM models WHERE json_extract(payload, '$.model_root') = ?",
+                                   [(path,) for path in removed])
+                self.store.create_job('scan', {})
             if changed:
                 self.sample_schedule.notify_all()
+            return cfg['extra_model_roots']
 
     def prepare_profile(self, mid, data):
         model = self.store.model(mid)
@@ -196,6 +236,7 @@ class App:
             raise ValueError('路径由本地索引提供；不接受远程来源、任意代码信任或覆盖 UID 参数')
         if params['model_type'] not in {'LLM','embedding','rerank','image','audio','video'}:
             raise ValueError('不支持的 model_type')
+        params = normalize_ngram_placement(params)
         validate_parameters(params)
         if params.get('model_engine') == 'llama.cpp':
             from engine_defaults import llama_launch_defaults
@@ -306,6 +347,8 @@ class App:
     def preview_delete(self, mid):
         with self.lock:
             model = self.store.model(mid)
+            if model.get('model_root'):
+                raise ValueError('额外模型根目录中的文件不支持删除')
             self.deletion_ready(model)
             plan = deletion_plan(self.root, model)
             now = time.monotonic()
@@ -342,8 +385,7 @@ class App:
                 self.config = cfg
                 with self.store.connect() as db:
                     db.execute('DELETE FROM models WHERE id=?', (model['id'],))
-                models, warnings = scan(self.root)
-                self.store.replace_inventory(models)
+                models, warnings = self.rescan()
                 result = {**plan, 'job_id':jid, 'warnings':warnings}
                 self.store.update_job(jid, 'succeeded', '模型文件和启动配置已删除，共用组件已保留', result)
                 return result
@@ -378,13 +420,22 @@ class App:
                 logging.exception('job %s %s',job['id'],job['kind'])
                 self.store.update_job(job['id'],'failed',str(exc)[:1500])
 
+    def rescan(self):
+        with self.lock:
+            roots = self.config['extra_model_roots']
+        models, warnings = scan(self.root, extra_roots=roots)
+        with self.lock:
+            # A settings change already queued a scan of the new directories.
+            if roots == self.config['extra_model_roots']:
+                self.store.replace_inventory(models, roots)
+        return models, warnings
+
     def execute(self, job):
         kind, p = job['kind'],job['payload']
         def report(label):
             self.store.record_step(job['id'], label)
         if kind == 'scan':
-            models,warnings = scan(self.root)
-            self.store.replace_inventory(models)
+            models,warnings = self.rescan()
             return {'found':sum(not m['missing'] for m in models),'warnings':warnings[:30]}
         if kind == 'hash':
             m = self.store.model(p['model_id'])
@@ -449,11 +500,11 @@ class App:
             profile = cfg['profiles'][m['id']]
             report('正在核对启动配置、模型路径与文件元数据')
             profile = self.prepare_profile(m['id'], profile)
-            path = self.root/m['path']
-            if not inside(path,self.root) or not path.exists(): raise ValueError('本地模型路径无效')
+            path = model_path(self.root, m['path'])
+            if not path.exists(): raise ValueError('本地模型路径无效')
             for f in m['files']:
-                fp = self.root/f['path']
-                if not inside(fp,self.root) or not fp.is_file(): raise ValueError('模型文件已缺失，请重新扫描')
+                fp = model_path(self.root, f['path'])
+                if not fp.is_file(): raise ValueError('模型文件已缺失，请重新扫描')
                 stat = fp.stat()
                 if (stat.st_size,stat.st_mtime_ns)!=(f['bytes'],f['mtime_ns']): raise ValueError('模型仍在下载或文件已变化，请重新扫描')
             report(f"已核对 {len(m['files'])} 个文件的大小和修改时间，正在检查模型 UID")
@@ -522,8 +573,8 @@ class App:
                 report('正在核对启动参数、文件路径、大小和修改时间')
                 profile = self.prepare_profile(m['id'],profile)
                 for f in m['files']:
-                    path = self.root/f['path']
-                    if not inside(path,self.root) or not path.is_file() or (path.stat().st_size,path.stat().st_mtime_ns)!=(f['bytes'],f['mtime_ns']):
+                    path = model_path(self.root, f['path'])
+                    if not path.is_file() or (path.stat().st_size,path.stat().st_mtime_ns)!=(f['bytes'],f['mtime_ns']):
                         raise ValueError('模型文件已变化，请重新扫描')
                 report(f"启动配置及 {len(m['files'])} 个文件检查通过，正在检查 UID 冲突")
                 existing = self.check_backend('xinference',cfg['backends']['xinference'])
@@ -554,8 +605,8 @@ class App:
             if m['missing'] or not m['complete']:
                 raise ValueError('模型组件缺失，请重新扫描')
             for f in m['files']:
-                path = self.root/f['path']
-                if not inside(path, self.root) or not path.is_file():
+                path = model_path(self.root, f['path'])
+                if not path.is_file():
                     raise ValueError('模型文件缺失，请重新扫描')
                 stat = path.stat()
                 if (stat.st_size, stat.st_mtime_ns) != (f['bytes'], f['mtime_ns']):
@@ -601,7 +652,7 @@ class App:
                 self.backends[backend_name] = refreshed
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = 'AIModelDesk/0.9.0'
+    server_version = 'AIModelDesk/0.10.0'
 
     @property
     def app(self): return self.server.app
@@ -635,10 +686,10 @@ class Handler(BaseHTTPRequestHandler):
             path = urlsplit(self.path).path
             if path == '/api/state': return self.send(200,self.app.snapshot())
             if path == '/api/history': return self.send(200,self.app.store.history())
-            if path == '/api/health': return self.send(200,{'ok':True,'version':'0.9.0'})
+            if path == '/api/health': return self.send(200,{'ok':True,'version':'0.10.0'})
             if path == '/api/export':
                 return self.send(200,{'models':self.app.store.models(),'jobs':self.app.store.jobs(),'hardware':self.app.telemetry.hardware},extra={'Content-Disposition':'attachment; filename="model-desk-export.json"'})
-            static = {'/':'index.html','/app.js':'app.js','/launch-editor.js':'launch-editor.js','/style.css':'style.css'}.get(path)
+            static = {'/':'index.html','/app.js':'app.js','/language.js':'language.js','/en.json':'en.json','/launch-editor.js':'launch-editor.js','/style.css':'style.css'}.get(path)
             if static:
                 data = (WEB/static).read_bytes()
                 return self.send(200,data,(mimetypes.guess_type(static)[0] or 'text/plain')+'; charset=utf-8')
@@ -706,15 +757,23 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/models/delete':
                 return self.send(200, self.app.delete_model(data))
             if path == '/api/jobs/cancel': self.app.store.cancel(data['id'])
-            elif path == '/api/settings': self.app.save_settings(data)
+            elif path == '/api/settings':
+                return self.send(200, {'ok':True, 'extra_model_roots':self.app.save_settings(data)})
             elif path == '/api/profile': self.app.save_profile(data['model_id'],data)
             elif path == '/api/profile/engine': self.app.switch_engine(data['model_id'],data['engine'])
+            elif path == '/api/profile/api-key':
+                endpoint = self.app.config['backends']['xinference']['endpoint']
+                key = self.app.backend_key('xinference', endpoint)
+                return self.send(200, {'endpoint': endpoint, 'api_key': key or ''})
             elif path == '/api/profile/preview':
                 profile = self.app.prepare_profile(data['model_id'],data)
                 model = self.app.store.model(data['model_id'])
                 return self.send(200, adapters.launch_payload(profile, self.app.root/model['path'], root=self.app.root))
             elif path == '/api/profile/estimate':
                 return self.send(200, self.app.prepare_profile(data['model_id'],data)['memory_estimate'])
+            elif path == '/api/profile/ngram-check':
+                model = self.app.store.model(data['model_id'])
+                return self.send(200, {'warning':gpu_placement_warning(self.app.root, model)})
             elif path == '/api/shutdown':
                 self.send(200,{'ok':True})
                 self.app.stop.set()

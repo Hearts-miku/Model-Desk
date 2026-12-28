@@ -1,4 +1,5 @@
-"""Catalogue categories follow the first directory below shared, not metadata."""
+"""Catalogue categories follow the first directory below a library, not metadata."""
+from pathlib import Path
 CATEGORIES = {
     'llm': '语言模型', 'vision': '视觉理解', 'image': '图像生成',
     'video': '视频模型', 'audio': '语音 / 音频',
@@ -7,6 +8,11 @@ CATEGORIES = {
 
 
 def directory_category(model):
+    if model.get('model_root'):
+        parts = Path(model['path']).relative_to(model['model_root']).parts
+        if parts and parts[0].lower() == 'shared':
+            parts = parts[1:]
+        return parts[0].lower() if parts and parts[0].lower() in CATEGORIES else 'unknown'
     parts = str(model.get('path', '')).replace('\\', '/').lower().split('/')
     if len(parts) >= 2 and parts[0] == 'shared' and parts[1] in CATEGORIES:
         return parts[1]

@@ -8,12 +8,16 @@
 </head>
 <body>
     <header>
+        <select id="language" aria-label="Language / 语言">
+            <option value="zh-CN" lang="zh-CN">简体中文</option>
+            <option value="en" lang="en">English</option>
+        </select>
         <h1>LoRA Studio</h1>
-        <p class="subtitle">本地 LoRA 适配器训练配置与预览</p>
+        <p class="subtitle">配置和预览本地 LoRA 训练</p>
     </header>
     <details class="manual-details">
       <summary>使用手册</summary>
-      <article class="manual" aria-label="LoRA Studio 使用手册">
+      <article class="manual" lang="zh-CN" aria-label="LoRA Studio 使用手册">
         <h2>LoRA Studio 使用手册</h2>
         <p>面向本地语言模型的 LoRA SFT 工具。先扫描模型、准备数据和环境，再检查训练计划。</p>
         <h3>1. 快速上手</h3>
@@ -107,11 +111,102 @@
           <dt>退出成功却未显示完成</dt><dd>完成状态还要求适配器文件存在。查看任务日志和输出路径，确认文件是否成功保存。</dd>
         </dl>
       </article>
+      <article class="manual" lang="en" aria-label="LoRA Studio user guide" hidden>
+        <h2>LoRA Studio user guide</h2>
+        <p>Use supervised fine-tuning (SFT) to train a LoRA adapter for a local language model. You can check the setup and review the plan without starting a training run.</p>
+        <h3>1. Quick start</h3>
+        <ol>
+          <li>Open LoRA Studio from Overview in Model Desk or run <code>Start LoRA Studio.cmd</code> in the workspace.</li>
+          <li>Enter the full model folder path, such as <code>D:\AI models\tools\lora-studio\input-models</code>. Leave the field to scan automatically, or choose <b>Scan models</b>. Select a supported model from the results.</li>
+          <li>Place your JSONL file in <code>tools/lora-studio/datasets/</code> or another allowed workspace folder and enter its full path. Use the default training Python or specify a separate interpreter.</li>
+          <li>Choose <b>Use default output folder</b> to generate a new adapter path. Leave this subfolder for the trainer to create. Adjust the parameters and save your configuration if needed.</li>
+          <li>Choose <b>Validate data</b>. Correct errors on the reported lines, then choose <b>Check environment</b>.</li>
+          <li>Choose <b>Preview plan</b> and review the summary. Expand <b>Check details</b> for the raw results. Repeat after editing, loading a configuration or rescanning. Stop here if you only want to check the setup.</li>
+          <li>A successful preview enables <b>Start training</b>. Confirming loads local weights and starts a real training run.</li>
+          <li>Use Jobs to check progress, read logs or cancel. Check Adapters for the resulting files.</li>
+        </ol>
+        <h4>Model discovery and saved configurations</h4>
+        <p>By default, scanning covers only input-models. You may choose a folder under shared instead. Keep each model's configuration, tokenizer and weights together in a subfolder. Scanning is recursive and skips hidden folders and links. Unavailable models are disabled with a reason. A single available model is selected automatically if there is no previous choice.</p>
+        <p>Loading a configuration replaces the form and rescans its saved folder. Models that moved, became unavailable or fall outside that folder cannot be restored. Older configurations without a folder use input-models.</p>
+        <h4>Sample data and checks</h4>
+        <p><b>Use sample dataset</b> restores <code>tools/lora-studio/datasets/ui-verification.jsonl</code> when available. For your own data, enter a file path including its filename.</p>
+        <p>Validation checks JSONL syntax and fields. The environment check looks for Python and basic dependencies and reports versions. The kernel check runs small CUDA operations. Preview combines model, data, output, environment and kernel checks. None of these checks trains the model or guarantees sufficient memory or training quality.</p>
+        <h3>2. Requirements</h3>
+        <ul>
+          <li>Use a local, unquantized Hugging Face causal LM with configuration, tokenizer and all indexed safetensors shards.</li>
+          <li>Full Qwen3.5 folders support text-only LoRA. Only text weights load. Vision and MTP are excluded. CPU loading and adapter attachment were checked on Qwen3.5-0.8B. Full training remains unverified.</li>
+          <li>GGUF, MXFP4, other quantized models, image LoRA and video LoRA are unsupported. Remote model code is disabled.</li>
+          <li>Install compatible torch, transformers, peft and accelerate packages in a separate Python environment, preferably <code>tools/lora-studio/env/Scripts/python.exe</code>. The tool does not install dependencies or download models automatically.</li>
+          <li>Full training compatibility, performance and results on Windows ARM64 remain unverified.</li>
+        </ul>
+        <h3>3. JSONL format</h3>
+        <p>Use UTF-8 and one JSON object per line. Choose either format below.</p>
+        <h4>Instruction and response</h4>
+        <pre><code>{"instruction":"Answer the question","input":"What is one plus one?","output":"Two."}</code></pre>
+        <p>Provide a nonempty output string. Optional instruction and input fields must also be nonempty strings when present.</p>
+        <h4>Chat messages</h4>
+        <pre><code>{"messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello!"}]}</code></pre>
+        <p>Use system, user and assistant roles. Include a nonempty assistant reply. The tokenizer must provide a working chat template.</p>
+        <p>Loss covers all non-padding tokens, including prompts and replies. Sequences longer than max_length are truncated. Prepare task-specific data. There is no separate validation set or automatic evaluation.</p>
+        <h3>4. Parameters</h3>
+        <p>These are initial form values. Adjust them for your model and check the values after loading a saved configuration.</p>
+        <div class="table-wrapper" tabindex="0" role="region" aria-label="Training parameters, scroll horizontally">
+          <table>
+            <thead><tr><th>Parameter</th><th>Purpose</th><th>Initial value</th></tr></thead>
+            <tbody>
+              <tr><td>model_input_dir</td><td>Folder to scan under input-models or shared.</td><td>input-models</td></tr>
+              <tr><td>model_path</td><td>Choose an available model from the scan results.</td><td>From scan</td></tr>
+              <tr><td>train_file</td><td>Full JSONL file path.</td><td>Sample if present</td></tr>
+              <tr><td>python_exe</td><td>Explicit path, then LORA_STUDIO_PYTHON, then the default interpreter.</td><td>Blank</td></tr>
+              <tr><td>output_dir</td><td>New adapter subfolder under output-models by default.</td><td>Generated</td></tr>
+              <tr><td>lora_r</td><td>Positive integer rank. Affects trainable parameter count.</td><td>8</td></tr>
+              <tr><td>lora_alpha</td><td>Positive integer scaling factor.</td><td>16</td></tr>
+              <tr><td>lora_dropout</td><td>Dropout probability for the LoRA branch, from 0 to 1.</td><td>0</td></tr>
+              <tr><td>target_modules</td><td>Comma-separated layer names such as q_proj,k_proj or all-linear. Blank uses all-linear on the text model for a full Qwen3.5 folder and PEFT defaults otherwise.</td><td>Blank</td></tr>
+              <tr><td>learning_rate</td><td>Positive optimizer learning rate.</td><td>0.0001</td></tr>
+              <tr><td>epochs</td><td>Passes over the dataset. Positive fractions are allowed.</td><td>1</td></tr>
+              <tr><td>batch_size</td><td>Samples per device per step. Positive integer.</td><td>1</td></tr>
+              <tr><td>gradient_accumulation</td><td>Steps per update. Effective single-process batch size is approximately batch_size × gradient_accumulation.</td><td>1</td></tr>
+              <tr><td>max_length</td><td>Token limit per sample.</td><td>512</td></tr>
+              <tr><td>precision</td><td>Choose fp16, bf16 or fp32 to match your hardware and model.</td><td>fp16</td></tr>
+              <tr><td>save_steps</td><td>Updates between checkpoints. Positive integer.</td><td>100</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h4>Training kernels</h4>
+        <p>For Qwen3.5 text training on NVIDIA CUDA, select Qwen3.5 · FLA / Triton and FP16 or BF16. Choose <b>Check kernels</b> to test forward passes, gradients and numerical results on small random tensors without loading the model or updating weights. Initial compilation may take several minutes. Preview and launch repeat the check. A failure blocks training with those kernels.</p>
+        <p>Transformers integrates open-source kernels maintained by the fla-org and Triton communities. They accelerate DeltaNet and gated normalization. Convolution uses PyTorch. Choosing <b>No extra kernels</b> disables optional kernels even when installed. Other architectures cannot use the Qwen option.</p>
+        <p>See README.md for installation and versions. Passing these checks does not guarantee training success or a particular speedup. Repeat checks after changing your model, Python, precision or configuration.</p>
+        <h3>5. Files and jobs</h3>
+        <p>Paths are relative to <code>D:\AI models</code>.</p>
+        <ul>
+          <li><code>tools/lora-studio/input-models/</code> holds one subfolder per base model.</li>
+          <li><code>data/lora-studio/config.json</code> stores the saved configuration.</li>
+          <li><code>tools/lora-studio/datasets/</code> holds datasets. The synthetic sample moved here from <code>data/lora-studio/datasets/</code>.</li>
+          <li><code>data/lora-studio/jobs/&lt;id&gt;/</code> holds configuration snapshots, metadata and logs.</li>
+          <li><code>data/lora-studio/launch.log</code> records service startup.</li>
+          <li>New subfolders of <code>tools/lora-studio/output-models/</code> or <code>shared/loras/</code> hold <code>adapter_config.json</code> and <code>adapter_model.safetensors</code>.</li>
+        </ul>
+        <p>Jobs refresh every five seconds. You can cancel a running job. Completed means the process exited successfully and the adapter files exist. Check logs for failed jobs. Interrupted jobs remaining after a service restart do not resume automatically.</p>
+        <p>Use the adapter with its base model. Evaluation, merging and backend registration are manual. Cancellation keeps existing files. Retry in a new subfolder. Closing the page leaves the service and training running.</p>
+        <h3>6. Troubleshooting</h3>
+        <dl>
+          <dt>Missing or unavailable model</dt><dd>Check the selected folder, configuration, tokenizer and all weight shards. Rescan after adding files. Read the reason below the model folder.</dd>
+          <dt>Model selection lost</dt><dd>Check whether the model moved or became unavailable. Select the right folder, rescan, choose the model and save again.</dd>
+          <dt>Start button disabled</dt><dd>Select a supported model, preview the plan and resolve blockers. Editing or rescanning invalidates the previous preview.</dd>
+          <dt>Training failed after checks passed</dt><dd>Find the first error in the log. Verify model support, dependencies, available memory and required hardware operations.</dd>
+          <dt>Missing Python or environment</dt><dd>Point to an existing interpreter. Install the required packages for Windows ARM64 and your GPU in that environment.</dd>
+          <dt>Invalid JSONL line</dt><dd>Check JSON syntax, field types and the output or assistant reply on the reported line.</dd>
+          <dt>Output already exists</dt><dd>Choose a new output folder to preserve existing adapters and checkpoints.</dd>
+          <dt>Chat template error</dt><dd>Check the tokenizer and worker log. Preview cannot guarantee the template will work.</dd>
+          <dt>Job exited successfully but is incomplete</dt><dd>Check the log and output folder for the required adapter files.</dd>
+        </dl>
+      </article>
     </details>
     <section class="card default-dir-card">
         <h3>默认输入输出目录</h3>
         <div class="field">
-            <label for="data-input-dir">数据输入根目录</label>
+            <label for="data-input-dir">数据目录（只读）</label>
             <input type="text" id="data-input-dir" value="tools/lora-studio/datasets" readonly />
             <button type="button" id="use-default-data">使用默认测试数据目录</button>
         </div>
@@ -119,16 +214,16 @@
             <label for="input-models-dir">模型目录</label>
             <input type="text" id="input-models-dir" value="tools/lora-studio/input-models" aria-describedby="model-scan-status" />
             <button type="button" id="scan-models">扫描模型</button>
-            <p class="note">填写模型目录的完整路径；支持默认 input-models 或工作空间 shared 下的目录。进入页面、修改目录后自动扫描，也可手动重新扫描。</p>
+            <p class="note">填写 input-models 或工作空间 shared 下的完整目录路径。打开页面或改路径后自动扫描，也可手动扫描。</p>
             <p class="note" id="model-scan-status" role="status" aria-live="polite">等待扫描</p>
             <ul class="note" id="model-scan-errors"></ul>
         </div>
         <div class="field">
-            <label for="output-models-dir">输出适配器根目录</label>
+            <label for="output-models-dir">适配器根目录（只读）</label>
             <input type="text" id="output-models-dir" value="tools/lora-studio/output-models" readonly />
             <button type="button" id="use-default-output">使用默认输出目录</button>
         </div>
-        <p class="note">数据目录存放 JSONL 文件；模型目录放置基础模型子目录；输出目录用于每次训练创建新的 LoRA 适配器子目录。</p>
+        <p class="note">数据用 JSONL，基础模型分目录存放。每次训练新建适配器目录。</p>
     </section>
     <main class="container">
         <!-- 左侧：训练配置 -->
@@ -139,16 +234,16 @@
                 <div class="field">
                     <label for="model-select">模型</label>
                     <select id="model-select" required></select>
-                    <p class="note" id="selected-model-path">请先扫描模型目录并选择模型。</p>
+                    <p class="note" id="selected-model-path">扫描目录后选择模型。</p>
                 </div>
                 <div class="field">
                     <label for="train-file">数据 JSONL 路径</label>
                     <input type="text" id="train-file" required />
-                    <p class="note">填写具体 JSONL 文件的完整路径。默认测试数据仅用于工具验收；加载配置会恢复保存的文件路径。</p>
+                    <p class="note">填写 JSONL 文件完整路径。示例仅供测试，加载配置会恢复已存路径。</p>
                 </div>
                 <div class="field">
                     <label for="python-exe">Python 可执行文件</label>
-                    <input type="text" id="python-exe" placeholder="如 C:/.../python.exe" />
+                    <input type="text" id="python-exe" placeholder="C:/.../python.exe" />
                 </div>
                 <div class="field">
                     <label for="output-dir">输出适配器目录（新建子目录）</label>
@@ -257,6 +352,7 @@
             <div id="message" class="message"></div>
         </section>
     </main>
+    <script src="language.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

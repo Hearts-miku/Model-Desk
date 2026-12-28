@@ -1,16 +1,18 @@
 # Model Desk
 
-[简体中文](README.md) · English &nbsp; | &nbsp; [Download for Windows ARM64](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.9.0/Model-Desk-0.9.0-windows-arm64.zip) · [Releases](https://github.com/Hearts-miku/Model-Desk/releases) · [MIT](LICENSE)
+[简体中文](README.md) · English &nbsp; | &nbsp; [Download for Windows ARM64](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.0/Model-Desk-0.10.0-windows-arm64.zip) · [Releases](https://github.com/Hearts-miku/Model-Desk/releases) · [MIT](LICENSE)
 
 **A local AI model manager for Windows 11 on Arm.** Organize model files, check shards and configure inference backends in a browser. Keep the desktop card nearby to watch GPU and memory use while your jobs run.
 
 ![Web overview with model count, resource usage and backend status](docs/screenshots/overview.png)
 
-Captured on an RTX Spark N1X with sample files and live hardware readings. The app uses a Chinese interface.
+Captured on an RTX Spark N1X with sample files and live hardware readings. This screenshot shows the Chinese interface.
+
+Click **English** on the desktop card or choose a language in Settings. In the web dashboard and LoRA Studio, use the language menu at the top right. Each interface remembers its own choice and defaults to Simplified Chinese.
 
 ## Quick start
 
-1. Download the [v0.9.0 ZIP](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.9.0/Model-Desk-0.9.0-windows-arm64.zip) (about 20 MiB). Extract the entire archive into a new writable directory such as `D:\ModelDesk`. GitHub's “Source code” archives require a separate build.
+1. Download the [v0.10.0 ZIP](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.0/Model-Desk-0.10.0-windows-arm64.zip) (about 20 MiB). Extract the entire archive into a new writable directory such as `D:\ModelDesk`. GitHub's “Source code” archives require a separate build.
 2. Open **Model Desk.exe**. It unpacks its runtime under `data/` on first launch. Once connected, open the [local web UI](http://127.0.0.1:8765) from the card menu.
 3. Place a model in a category folder, for example `shared/llm/MyModel/model.gguf`. Click **扫描模型库** (Scan library). Search, file checks and hardware monitoring work even with all backends offline.
 
@@ -22,10 +24,10 @@ The ZIP includes ARM64 Python, the desktop and web interfaces, LoRA Studio UI an
 <summary>Verify the download · SHA-256</summary>
 
 ```powershell
-Get-FileHash .\Model-Desk-0.9.0-windows-arm64.zip -Algorithm SHA256
+Get-FileHash .\Model-Desk-0.10.0-windows-arm64.zip -Algorithm SHA256
 ```
 
-`4a820dcf9904eeab7e16b87d654ea6f04ca5ea6b065322a39e7a270f7c842615`
+`acb815925404e86820104c1a2a98f281081b64175ad37e39113bf190acf0db18`
 
 </details>
 
@@ -40,6 +42,10 @@ Search by name, path or format. Model Desk groups GGUF shards, indexes Safetenso
 | Language, vision | `shared/llm/` · `shared/vision/` |
 | Image, video, audio | `shared/image/` · `shared/video/` · `shared/audio/` |
 | Embeddings, reranking | `shared/embedding/` · `shared/rerank/` |
+
+Open **Settings → Additional model folders → Add folder**, select or enter a local absolute path, then save to start a scan. Adding `E:\Models` covers both `E:\Models\llm\MyModel\model.gguf` and existing `shared\llm\…` layouts. You can add multiple folders. Keep them separate from each other and the workspace.
+
+Model Desk stores the list in `extra_model_roots` in `configs/manager.json`. Removing a folder clears its index entries and keeps the files and launch profiles. Rescan after reconnecting a drive. ComfyUI uses the existing YAML mappings. Restart it when idle to apply folder changes. Keep each suite's components under one root.
 
 Preserve upstream filenames and directory structure. Scans skip symbolic links and junctions. Review the file list before confirming permanent deletion.
 

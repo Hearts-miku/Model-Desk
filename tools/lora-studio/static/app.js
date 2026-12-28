@@ -3,7 +3,7 @@ function initToken() { /* placeholder for token init */ }
 // All UI interactions are asynchronous and errors are displayed in the #message element.
 
 (async function() {
-    const API_BASE = '';
+    const {tr, label} = studioLanguage;
     const token = await fetchToken();
     const defaults = await fetchJSON('/defaults');
     // ---------- DOM refs ----------
@@ -29,11 +29,11 @@ function initToken() { /* placeholder for token init */ }
         lastPreviewReady = false;
         previewSnapshot = null;
         previewSeq += 1;
-        accelerationStatus.textContent = '待检测；检测不启动模型训练。';
+        label(accelerationStatus, () => tr('待检测；检测不启动模型训练。'));
         startBtn.disabled = true;
         clearMessage();
         previewEl.textContent = '';
-        if (summaryEl) summaryEl.textContent = '';
+        if (summaryEl) label(summaryEl, () => '');
     }
     // ---------- Init defaults ----------
     const inputDirEl = document.getElementById('input-models-dir');
@@ -55,7 +55,7 @@ function initToken() { /* placeholder for token init */ }
     // Python field change: reset env badge to "待检测"
     if (pyInput) {
         pyInput.addEventListener('change', () => {
-            if (badgeEl) { badgeEl.textContent = '待检测'; badgeEl.style.background = '#f0ad4e'; }
+            if (badgeEl) { label(badgeEl, () => tr('待检测')); badgeEl.style.background = '#f0ad4e'; }
         });
     }
     // Button to use default output
@@ -76,33 +76,33 @@ function initToken() { /* placeholder for token init */ }
     formEl.addEventListener('input', invalidatePreview);
     formEl.addEventListener('change', invalidatePreview);
     // ---------- Helper utilities ----------
-    function setMessage(text, type='info') {
-        messageEl.textContent = text;
+    function setMessage(render, type='info') {
+        label(messageEl, render);
         messageEl.className = 'message ' + type;
     }
     function clearMessage() {
-        messageEl.textContent = '';
+        label(messageEl, () => '');
         messageEl.className = 'message';
     }
     function describeAcceleration() {
         const profile = acceleratorProfiles.find(p => p.id === accelerationEl.value);
-        accelerationDescription.textContent = profile ? [profile.description, profile.source].filter(Boolean).join(' ') : '该加速方案当前不可用，请重新选择。';
+        label(accelerationDescription, () => profile ? [profile.description, profile.source].filter(Boolean).map(value => tr(value)).join(' ') : tr('此加速方案不可用，请重选。'));
     }
     accelerationEl.addEventListener('change', () => { invalidatePreview(); describeAcceleration(); });
     document.getElementById('check-acceleration').addEventListener('click', async () => {
         invalidatePreview();
         const snapshot = JSON.stringify(getFormData());
         const seq = previewSeq;
-        accelerationStatus.textContent = '正在检查 CUDA 算子（首次可能需要编译）…';
+        label(accelerationStatus, () => tr('检查 CUDA 算子中，首次可能需编译…'));
         try {
             const result = await fetchJSON('/acceleration/check', {method:'POST', body:snapshot});
             if (seq !== previewSeq || snapshot !== JSON.stringify(getFormData())) return;
-            accelerationStatus.textContent = result.ready
-                ? (result.mode === 'none' ? '已关闭额外算子。' : '算子检查通过；卷积仍使用 PyTorch，未验证完整训练。')
-                : '算子不可用：' + (result.error || '检查失败');
+            label(accelerationStatus, () => result.ready
+                ? (result.mode === 'none' ? tr('已关闭额外算子。') : tr('算子检查通过。卷积用 PyTorch，完整训练未验证。'))
+                : tr('算子不可用：') + (result.error || tr('检查失败')));
             previewEl.textContent = JSON.stringify(result, null, 2);
         } catch (e) {
-            if (seq === previewSeq) accelerationStatus.textContent = '检测失败：' + e.message;
+            if (seq === previewSeq) label(accelerationStatus, () => tr('检测失败：') + e.message);
         }
     });
     async function fetchJSON(url, options={}) {
@@ -131,9 +131,9 @@ function initToken() { /* placeholder for token init */ }
     const selectedModelPath = document.getElementById('selected-model-path');
     const normalizedPath = path => (path || '').replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
     function clearModels() {
-        modelSelect.replaceChildren(new Option('请先扫描并选择模型', ''));
+        modelSelect.replaceChildren(label(new Option('', ''), () => tr('请先扫描并选择模型')));
         modelSelect.disabled = true;
-        selectedModelPath.textContent = '未选择模型';
+        label(selectedModelPath, () => tr('未选择模型'));
         scanErrors.replaceChildren();
         invalidatePreview();
     }
@@ -141,20 +141,20 @@ function initToken() { /* placeholder for token init */ }
         const seq = ++scanSeq;
         const root = inputDirEl.value.trim();
         clearModels();
-        scanStatus.textContent = '正在扫描…';
+        label(scanStatus, () => tr('正在扫描…'));
         try {
-            if (!root) throw new Error('请填写模型目录');
+            if (!root) { label(scanStatus, () => tr('扫描失败：') + tr('请填写模型目录')); return false; }
             const models = await fetchJSON('/models?model_input_dir=' + encodeURIComponent(root));
             if (seq !== scanSeq || root !== inputDirEl.value.trim()) return false;
-            modelSelect.replaceChildren(new Option('请选择模型', ''));
+            modelSelect.replaceChildren(label(new Option('', ''), () => tr('请选择模型')));
             models.forEach(m => {
-                const opt = new Option(m.name + (m.supported ? '' : '（不可用）'), m.path);
+                const opt = label(new Option('', m.path), () => m.name + (m.supported ? '' : tr('（不可用）')));
                 opt.disabled = !m.supported;
                 opt.title = m.reason || m.path;
                 modelSelect.appendChild(opt);
                 if (!m.supported) {
                     const li = document.createElement('li');
-                    li.textContent = m.name + '：' + m.reason;
+                    label(li, () => m.name + tr('：') + m.reason);
                     scanErrors.appendChild(li);
                 }
             });
@@ -163,13 +163,15 @@ function initToken() { /* placeholder for token init */ }
             modelSelect.disabled = usable.length === 0;
             if (match) modelSelect.value = match.path;
             else if (!preferred && usable.length === 1) modelSelect.value = usable[0].path;
-            selectedModelPath.textContent = modelSelect.value || '未选择模型';
-            scanStatus.textContent = models.length ? `扫描完成：${models.length} 个模型，${usable.length} 个可用。` : '目录下未发现模型。请放入完整模型文件后重新扫描。';
-            if (preferred && !match) scanStatus.textContent += ' 原选择不在当前目录中或已不可用，请重新选择。';
+            label(selectedModelPath, () => modelSelect.value || tr('未选择模型'));
+            label(scanStatus, () => (models.length
+                ? tr('扫描完成：{0} 个模型，{1} 个可用。', models.length, usable.length)
+                : tr('未发现模型。放入完整模型后重扫。'))
+                + (preferred && !match ? tr(' 原选择不在当前目录或不可用，请重选。') : ''));
             return true;
         } catch (e) {
             if (seq !== scanSeq || root !== inputDirEl.value.trim()) return false;
-            scanStatus.textContent = '扫描失败：' + e.message;
+            label(scanStatus, () => tr('扫描失败：') + e.message);
             return false;
         }
     }
@@ -177,10 +179,10 @@ function initToken() { /* placeholder for token init */ }
     inputDirEl.addEventListener('input', () => {
         scanSeq++;
         clearModels();
-        scanStatus.textContent = '目录已修改，完成输入后自动扫描，或点击“扫描模型”。';
+        label(scanStatus, () => tr('输入完成后自动扫描，也可手动扫描。'));
     });
     inputDirEl.addEventListener('change', () => loadModels());
-    modelSelect.addEventListener('change', () => { selectedModelPath.textContent = modelSelect.value || '未选择模型'; });
+    modelSelect.addEventListener('change', () => { label(selectedModelPath, () => modelSelect.value || tr('未选择模型')); });
     // ---------- Adapter list ----------
     async function loadAdapters() {
         try {
@@ -189,7 +191,7 @@ function initToken() { /* placeholder for token init */ }
             ul.innerHTML = '';
             if (adapters.length === 0) {
                 const li = document.createElement('li');
-                li.textContent = '暂无适配器';
+                label(li, () => tr('暂无适配器'));
                 ul.appendChild(li);
             } else {
                 adapters.forEach(p => {
@@ -198,7 +200,7 @@ function initToken() { /* placeholder for token init */ }
                     ul.appendChild(li);
                 });
             }
-        } catch (e) { setMessage('加载适配器失败: ' + e.message, 'error'); }
+        } catch (e) { setMessage(() => tr('加载适配器失败: ') + e.message, 'error'); }
     }
     // ---------- Jobs table ----------
     async function loadJobs() {
@@ -210,7 +212,7 @@ function initToken() { /* placeholder for token init */ }
                 const tr = document.createElement('tr');
                 const td = document.createElement('td');
                 td.colSpan = 3;
-                td.textContent = '暂无任务';
+                label(td, () => tr('暂无任务'));
                 tr.appendChild(td);
                 tbody.appendChild(tr);
             } else {
@@ -223,24 +225,24 @@ function initToken() { /* placeholder for token init */ }
                     const actionTd = document.createElement('td');
                 // View log button
                 const logBtn = document.createElement('button');
-                logBtn.textContent = '日志';
+                label(logBtn, () => tr('日志'));
                 logBtn.onclick = async () => {
                     try {
                         const txt = await fetchJSON(`/jobs/${job.id}/log`);
-                        alert('日志:\n' + txt);
-                    } catch (e) { setMessage('获取日志失败: ' + e.message, 'error'); }
+                        alert(tr('日志:\n') + txt);
+                    } catch (e) { setMessage(() => tr('获取日志失败: ') + e.message, 'error'); }
                 };
                 actionTd.appendChild(logBtn);
                 // Cancel button if running
                 if (job.status === 'running') {
                     const cancelBtn = document.createElement('button');
-                    cancelBtn.textContent = '取消';
+                    label(cancelBtn, () => tr('取消'));
                     cancelBtn.onclick = async () => {
-                        if (!confirm('确定要取消此任务吗？')) return;
+                        if (!confirm(tr('确定要取消此任务吗？'))) return;
                         try {
                             await fetchJSON(`/jobs/${job.id}/cancel`, {method: 'POST'});
                             loadJobs();
-                        } catch (e) { setMessage('取消任务失败: ' + e.message, 'error'); }
+                        } catch (e) { setMessage(() => tr('取消任务失败: ') + e.message, 'error'); }
                     };
                     actionTd.appendChild(cancelBtn);
                 }
@@ -250,7 +252,7 @@ function initToken() { /* placeholder for token init */ }
                 tbody.appendChild(tr);
                 });
             }
-        } catch (e) { setMessage('加载任务列表失败: ' + e.message, 'error'); }
+        } catch (e) { setMessage(() => tr('加载任务列表失败: ') + e.message, 'error'); }
     }
     // ---------- Form handling ----------
     function getFormData() {
@@ -284,8 +286,8 @@ function initToken() { /* placeholder for token init */ }
         const cfg = getFormData();
         try {
             await fetchJSON('/config', {method: 'POST', body: JSON.stringify(cfg)});
-            setMessage('配置已保存', 'success');
-        } catch (e) { setMessage('保存配置失败: ' + e.message, 'error'); }
+            setMessage(() => tr('配置已保存'), 'success');
+        } catch (e) { setMessage(() => tr('保存配置失败: ') + e.message, 'error'); }
     });
     document.getElementById('load-config').addEventListener('click', async () => {
         try {
@@ -306,15 +308,15 @@ function initToken() { /* placeholder for token init */ }
             document.getElementById('max-length').value = cfg.max_length || '';
             document.getElementById('precision').value = cfg.precision || 'fp16';
             if (cfg.acceleration && !acceleratorProfiles.some(p => p.id === cfg.acceleration)) {
-                accelerationEl.appendChild(new Option('未知方案：' + cfg.acceleration, cfg.acceleration));
+                accelerationEl.appendChild(label(new Option('', cfg.acceleration), () => tr('未知方案：') + cfg.acceleration));
             }
             accelerationEl.value = cfg.acceleration || 'none';
             describeAcceleration();
             document.getElementById('save-steps').value = cfg.save_steps || '';
             // Clear old state first, then show success
             invalidatePreview();
-            if (await loadModels(cfg.model_path || '')) setMessage('配置已加载；模型选择已按当前目录重新核对', 'success');
-        } catch (e) { setMessage('加载配置失败: ' + e.message, 'error'); }
+            if (await loadModels(cfg.model_path || '')) setMessage(() => tr('已加载配置并核对当前目录中的模型'), 'success');
+        } catch (e) { setMessage(() => tr('加载配置失败: ') + e.message, 'error'); }
     });
     document.getElementById('validate-data').addEventListener('click', async () => {
         const cfg = getFormData();
@@ -322,15 +324,15 @@ function initToken() { /* placeholder for token init */ }
             const result = await fetchJSON('/validate', {method: 'POST', body: JSON.stringify({train_file: cfg.train_file})});
             previewEl.textContent = JSON.stringify(result, null, 2);
             if (result.valid) {
-                if (summaryEl) summaryEl.textContent = '数据校验通过。';
-                setMessage('数据校验完成', 'success');
+                if (summaryEl) label(summaryEl, () => tr('数据校验通过。'));
+                setMessage(() => tr('数据校验完成'), 'success');
             } else {
-                if (summaryEl) summaryEl.textContent = '数据校验失败: ' + (result.errors || []).join('; ');
-                setMessage('数据校验发现错误', 'error');
+                if (summaryEl) label(summaryEl, () => tr('数据校验失败: ') + (result.errors || []).join('; '));
+                setMessage(() => tr('数据校验发现错误'), 'error');
             }
         } catch (e) {
-            if (summaryEl) summaryEl.textContent = '';
-            setMessage('数据校验失败: ' + e.message, 'error');
+            if (summaryEl) label(summaryEl, () => '');
+            setMessage(() => tr('数据校验失败: ') + e.message, 'error');
         }
     });
     document.getElementById('check-env').addEventListener('click', async () => {
@@ -340,23 +342,25 @@ function initToken() { /* placeholder for token init */ }
             const envInfo = await fetchJSON(`/env${exe ? '?python_exe=' + encodeURIComponent(exe) : ''}`);
             previewEl.textContent = JSON.stringify(envInfo, null, 2);
             if (envInfo.ready) {
-                if (badgeEl) { badgeEl.textContent = '环境就绪'; badgeEl.style.background = '#5cb85c'; }
-                if (summaryEl) summaryEl.textContent = 'Python 环境正常，可继续预览。';
-                setMessage('环境检测完成', 'success');
+                if (badgeEl) { label(badgeEl, () => tr('环境就绪')); badgeEl.style.background = '#5cb85c'; }
+                if (summaryEl) label(summaryEl, () => tr('Python 正常，可预览。'));
+                setMessage(() => tr('环境检测完成'), 'success');
             } else {
-                const details = [];
-                if (envInfo.error) details.push(envInfo.error);
-                if (envInfo.missing && envInfo.missing.length) details.push('缺失: ' + envInfo.missing.join(', '));
-                if (envInfo.errors && envInfo.errors.length) details.push(envInfo.errors.join('; '));
-                const reason = details.length ? details.join('; ') : '未知问题';
-                if (badgeEl) { badgeEl.textContent = '环境未就绪'; badgeEl.style.background = '#d9534f'; }
-                if (summaryEl) summaryEl.textContent = '环境检测发现问题: ' + reason;
-                setMessage('环境检测发现问题', 'error');
+                const reason = () => {
+                    const details = [];
+                    if (envInfo.error) details.push(envInfo.error);
+                    if (envInfo.missing && envInfo.missing.length) details.push(tr('缺失: ') + envInfo.missing.join(', '));
+                    if (envInfo.errors && envInfo.errors.length) details.push(envInfo.errors.join('; '));
+                    return details.length ? details.join('; ') : tr('未知问题');
+                };
+                if (badgeEl) { label(badgeEl, () => tr('环境未就绪')); badgeEl.style.background = '#d9534f'; }
+                if (summaryEl) label(summaryEl, () => tr('环境检测发现问题: ') + reason());
+                setMessage(() => tr('环境检测发现问题'), 'error');
             }
         } catch (e) {
-            if (badgeEl) { badgeEl.textContent = '检测失败'; badgeEl.style.background = '#f0ad4e'; }
-            if (summaryEl) summaryEl.textContent = '';
-            setMessage('环境检测失败: ' + e.message, 'error');
+            if (badgeEl) { label(badgeEl, () => tr('检测失败')); badgeEl.style.background = '#f0ad4e'; }
+            if (summaryEl) label(summaryEl, () => '');
+            setMessage(() => tr('环境检测失败: ') + e.message, 'error');
         }
     });
     document.getElementById('preview-plan').addEventListener('click', async () => {
@@ -370,50 +374,50 @@ function initToken() { /* placeholder for token init */ }
             if (localSeq !== previewSeq) return;
             previewEl.textContent = JSON.stringify(resp, null, 2);
             const operators = resp.plan && resp.plan.acceleration;
-            if (operators) accelerationStatus.textContent = operators.ready
-                ? (operators.mode === 'none' ? '已关闭额外算子。' : '算子检查通过；卷积仍使用 PyTorch，未验证完整训练。')
-                : '算子不可用：' + (operators.error || '检查失败');
+            if (operators) label(accelerationStatus, () => operators.ready
+                ? (operators.mode === 'none' ? tr('已关闭额外算子。') : tr('算子检查通过。卷积用 PyTorch，完整训练未验证。'))
+                : tr('算子不可用：') + (operators.error || tr('检查失败')));
             if (resp.ready) {
-                if (summaryEl) summaryEl.textContent = '预览通过，可启动训练。';
+                if (summaryEl) label(summaryEl, () => tr('预览通过，可启动训练。'));
                 // Only enable start if form still matches the snapshot for this request
                 const current = JSON.stringify(getFormData());
                 if (current === localSnapshot) {
                     lastPreviewReady = true;
                     startBtn.disabled = false;
-                    setMessage('预览成功，可启动训练', 'success');
+                    setMessage(() => tr('预览成功，可启动训练'), 'success');
                 } else {
-                    setMessage('表单已更改，请重新预览', 'info');
+                    setMessage(() => tr('表单已更改，请重新预览'), 'info');
                 }
             } else {
-                if (summaryEl) summaryEl.textContent = '预览发现问题: ' + (resp.blockers || []).join('; ');
-                setMessage('预览发现问题：' + (resp.blockers || []).join('; '), 'error');
+                if (summaryEl) label(summaryEl, () => tr('预览发现问题: ') + (resp.blockers || []).join('; '));
+                setMessage(() => tr('预览发现问题：') + (resp.blockers || []).join('; '), 'error');
             }
         } catch (e) {
             if (localSeq !== previewSeq) return;
-            if (summaryEl) summaryEl.textContent = '预览失败: ' + e.message;
-            setMessage('预览失败: ' + e.message, 'error');
+            if (summaryEl) label(summaryEl, () => tr('预览失败: ') + e.message);
+            setMessage(() => tr('预览失败: ') + e.message, 'error');
         }
     });
     startBtn.addEventListener('click', async () => {
         if (!lastPreviewReady) return;
-        if (!confirm('确认启动真实训练？此操作不可撤销。')) return;
+        if (!confirm(tr('确认启动真实训练？此操作不可撤销。'))) return;
         const cfg = getFormData();
         try {
             const result = await fetchJSON('/jobs/start', {method: 'POST', body: JSON.stringify({confirm: true, config: cfg})});
-            setMessage('任务已创建，ID: ' + result.job_id, 'success');
+            setMessage(() => tr('任务已创建，ID: ') + result.job_id, 'success');
             loadJobs();
-        } catch (e) { setMessage('启动训练失败: ' + e.message, 'error'); }
+        } catch (e) { setMessage(() => tr('启动训练失败: ') + e.message, 'error'); }
     });
     // ---------- Periodic refresh ----------
     setInterval(() => { loadJobs(); }, 5000);
     // ---------- Initial load ----------
     try {
         acceleratorProfiles = await fetchJSON('/accelerators');
-        accelerationEl.replaceChildren(...acceleratorProfiles.map(p => new Option(p.name, p.id)));
+        accelerationEl.replaceChildren(...acceleratorProfiles.map(p => label(new Option('', p.id), () => tr(p.name))));
         accelerationEl.value = 'none';
         describeAcceleration();
     } catch (e) {
-        accelerationDescription.textContent = '加速方案列表加载失败：' + e.message;
+        label(accelerationDescription, () => tr('加速方案列表加载失败：') + e.message);
     }
     await loadModels();
     await loadAdapters();

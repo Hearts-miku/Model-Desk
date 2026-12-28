@@ -8,10 +8,10 @@ import sys
 
 PROFILES = {
     'none': {'id': 'none', 'name': '不启用额外算子（默认）', 'vendor': '通用',
-             'description': 'Qwen3.5 使用 PyTorch 参考实现；不启用本工具提供的 FLA 算子。'},
+             'description': 'Qwen3.5 使用 PyTorch 参考实现，关闭 FLA。'},
     'qwen_fla': {'id': 'qwen_fla', 'name': 'Qwen3.5 · FLA / Triton', 'vendor': 'Qwen',
-                 'description': '适用于 Qwen3.5 文本训练，FP16 / BF16、NVIDIA CUDA。加速 DeltaNet 与门控归一化；卷积保留 PyTorch 实现。',
-                 'source': 'Qwen 的 Transformers 实现集成的开源算子，由 fla-org / Triton 社区维护，并非全部由 Qwen 开发。',
+                 'description': 'Qwen3.5 文本训练需 NVIDIA CUDA 和 FP16 或 BF16。加速 DeltaNet 和门控归一化，卷积仍用 PyTorch。',
+                 'source': 'Qwen 的 Transformers 实现集成了 fla-org 和 Triton 社区维护的开源算子。',
                  'sources': ['https://huggingface.co/docs/transformers/en/model_doc/qwen3_5',
                              'https://github.com/fla-org/flash-linear-attention',
                              'https://github.com/triton-lang/triton-windows']},

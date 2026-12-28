@@ -26,23 +26,37 @@ class WorkflowLifecycleTests(unittest.TestCase):
         self.model=types.SimpleNamespace(clone_base_uuid='ltx')
         # Weak-referenceable model patcher.
         self.model=type('Patcher',(),{'clone_base_uuid':'ltx'})()
-        self.key=frozenset({('unet_name',next(n for n in self.mod._LTX_FILES if 'transformer' in n))})
+        self.names = {'ltx-transformer.safetensors'}
+        self.mod._catalog = lambda: {'ltx': self.names}
+        self.key=frozenset({('unet_name','ltx-transformer.safetensors')})
         self.cache=types.SimpleNamespace(cache={self.key:types.SimpleNamespace(outputs=[[self.model]]),'unrelated':'keep'},subcaches={},used_generation={self.key:1},timestamps={self.key:2},children={})
         self.executor.caches=types.SimpleNamespace(outputs=self.cache)
 
     def test_workflow_observed_and_stop_evicts_only_ltx(self):
         self.executor.execute({})
-        self.assertEqual([r() for r in self.mod._observed],[self.model])
-        self.mod.ModelDeskUnload().run(self.mod._ltx_id())
-        self.mm.unload_model_and_clones.assert_called_once_with(self.model)
+        self.assertEqual([r() for r in self.mod._observed['ltx']],[self.model])
+        self.mod.ModelDeskUnload().run('ltx')
+        self.mm.unload_model_and_clones.assert_called_once_with(self.model, unload_additional_models=False)
         self.assertEqual(self.cache.cache,{'unrelated':'keep'})
         self.assertFalse(self.cache.used_generation)
         self.assertFalse(self.mod._observed)
 
+    def test_gpu_residency_and_shared_protection(self):
+        self.model.loaded_size = lambda: 4096
+        device = types.SimpleNamespace(type='cpu')
+        self.mm.current_loaded_models = [types.SimpleNamespace(model=self.model, device=device)]
+        self.assertEqual(self.mod._gpu_size(self.model), 0)
+        device.type = 'cuda'
+        self.assertEqual(self.mod._gpu_size(self.model), 4096)
+        self.executor.execute({})
+        self.mod._models['other'] = [self.model]
+        self.mod.ModelDeskUnload().run('ltx')
+        self.mm.unload_model_and_clones.assert_not_called()
+
     def test_nested_cache_and_dead_references(self):
         parent=types.SimpleNamespace(cache={},subcaches={'sub':self.cache})
-        self.assertEqual(list(self.mod._cache_patchers(parent)),[self.model])
-        self.mod._evict_ltx(parent)
+        self.assertEqual(list(self.mod._cache_patchers(parent, self.names)),[self.model])
+        self.mod._evict(parent, self.names)
         self.assertEqual(self.cache.cache,{'unrelated':'keep'})
 
     def test_ltx_preload_keeps_dynamic_weights_without_full_copy(self):
@@ -50,7 +64,7 @@ class WorkflowLifecycleTests(unittest.TestCase):
         model = Mock(clone_base_uuid='main')
         model.get_non_dynamic_delegate.side_effect = AssertionError('Must not duplicate LTX weights')
         clip = types.SimpleNamespace(patcher=model)
-        self.mod.ModelDeskPreload().run(self.mod._ltx_id(), model, clip, clip,
+        self.mod.ModelDeskPreload().run('ltx', model, clip, clip,
                                         audio_vae=clip, upscale_model=model)
         self.mm.load_models_gpu.assert_called_once_with([model]*5, force_full_load=False)
         model.get_non_dynamic_delegate.assert_not_called()
@@ -62,7 +76,7 @@ class WorkflowLifecycleTests(unittest.TestCase):
         graph=comfy_prompt(model)
         self.assertNotEqual(graph['vae']['inputs']['vae_name'],graph['audio']['inputs']['vae_name'])
         self.assertEqual(len(graph['start']['inputs']),6)
-        state=runtime_status(model,{'comfyui':{'online':True,'model_control':True,'managed_models':[{'id':'ltx'}]}},{},[])
+        state=runtime_status(model,{'comfyui':{'online':True,'model_control':True,'managed_models':[{'id':'ltx','gpu_bytes':1024}]}},{},[])
         self.assertTrue(state['can_stop']); self.assertFalse(state['can_start'])
 
     def test_qwen_preload_reuses_loader_patchers_and_allows_dynamic_residency(self):

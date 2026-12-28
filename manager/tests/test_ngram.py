@@ -1,5 +1,6 @@
 """Check the fixed no-mmap policy without starting a model."""
 import importlib.util
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,9 +9,37 @@ from unittest.mock import Mock, patch
 
 from adapters import launch_payload
 from launch_config import QWEN4_MAX_CONTEXT, QWEN4_MODEL, SCHEMA, validate_parameters
+from ngram_placement import gpu_placement_warning
 
 
 class NgramTests(unittest.TestCase):
+    def test_gpu_warning_uses_actual_table_type_and_width(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / 'configs').mkdir()
+            config = root / 'configs/llamacpp-worker.json'
+            config.write_text('{"version":"b12973"}')
+            (root / 'shared').mkdir()
+            first = root / 'shared/model-00001-of-00002.gguf'
+            second = root / 'shared/model-00002-of-00002.gguf'
+            model = {'format': 'GGUF', 'path': str(first),
+                     'files': [{'path': str(first)}, {'path': str(second)}]}
+            first.write_bytes(struct.pack('<4sIQQ', b'GGUF', 3, 0, 0))
+            name = b'per_layer_token_embd.weight'
+            header = struct.pack('<4sIQQ', b'GGUF', 3, 1, 1)
+            header += struct.pack('<Q4sIIQQ3s', 4, b'test', 9, 8, 1, 3, b'abc')
+            header += struct.pack('<Q', len(name)) + name
+            for tensor_type, width, expected in [(20, 128, True), (20, 256, False),
+                                                (7, 128, False), (8, 128, False), (39, 128, True)]:
+                with self.subTest(tensor_type=tensor_type, width=width):
+                    second.write_bytes(header + struct.pack('<IQQIQ', 2, width, 100, tensor_type, 0))
+                    self.assertEqual(bool(gpu_placement_warning(root, model)), expected)
+            config.write_text('{"version":"unknown"}')
+            self.assertIsNone(gpu_placement_warning(root, model))
+            config.write_text('{"version":"b12973"}')
+            second.write_bytes(header)
+            self.assertIsNone(gpu_placement_warning(root, model))
+
     def params(self, **overrides):
         return dict(model_type='LLM', model_name='gpt-oss', model_engine='llama.cpp',
                     model_format='ggufv2', quantization='MXFP4', **overrides)
@@ -24,6 +53,12 @@ class NgramTests(unittest.TestCase):
             validate_parameters(self.params(ngram_table_cpu=True))
         qwen4 = dict(self.params(), model_name=QWEN4_MODEL, quantization='UD-Q4_K_M')
         validate_parameters(dict(qwen4, context_length=QWEN4_MAX_CONTEXT))
+        for placement in ('auto', 'cpu', 'gpu'):
+            validate_parameters(dict(qwen4, ngram_table_placement=placement))
+        with self.assertRaises(ValueError):
+            validate_parameters(dict(qwen4, ngram_table_placement='invalid'))
+        with self.assertRaises(ValueError):
+            validate_parameters(dict(qwen4, ngram_table_cpu=True, ngram_table_placement='gpu'))
         with self.assertRaises(ValueError):
             validate_parameters(dict(qwen4, context_length=QWEN4_MAX_CONTEXT + 1))
         for engine in ('vLLM','Transformers'):
@@ -45,10 +80,14 @@ class NgramTests(unittest.TestCase):
             (root / 'configs/llamacpp-speculative.json').write_text('{"version":1,"models":{"test":{"type":"ngram-simple","size_n":12,"size_m":48,"min_hits":1}}}')
             for override in ({}, {'ngram_enabled': True}, {'ngram_enabled': False},
                              {'ngram_enabled': False, 'ngram_table_cpu': True},
+                             {'ngram_enabled': False, 'ngram_table_cpu': False},
+                             {'ngram_enabled': False, 'ngram_table_placement': 'auto'},
+                             {'ngram_enabled': False, 'ngram_table_placement': 'cpu'},
+                             {'ngram_enabled': False, 'ngram_table_placement': 'gpu'},
                              {'ngram_enabled': False, 'ngram_table_cpu': True, 'request_limits': 2}):
                 with self.subTest(override=override):
                     parameters = self.params(**override)
-                    if override.get('ngram_table_cpu'):
+                    if 'ngram_table_cpu' in override or 'ngram_table_placement' in override:
                         parameters.update(model_name=QWEN4_MODEL, quantization='UD-Q4_K_M', context_length=QWEN4_MAX_CONTEXT)
                     payload = launch_payload({'uid': 'test', 'parameters': parameters}, model)
                     self.assertEqual(payload['load_mode'], 'none')
@@ -74,12 +113,17 @@ class NgramTests(unittest.TestCase):
                             self.assertEqual(command[command.index('--load-mode') + 1], 'none')
                             self.assertEqual(command.count('--spec-type'),1)
                             self.assertEqual(command[command.index('--spec-type')+1], 'ngram-simple' if override.get('ngram_enabled',True) else 'none')
-                            if override.get('ngram_table_cpu'):
-                                self.assertEqual(command[command.index('--override-tensor') + 1], 'per_layer_token_embd=CPU')
+                            placement = override.get('ngram_table_placement')
+                            if 'ngram_table_cpu' in override:
+                                placement = 'cpu' if override['ngram_table_cpu'] else 'gpu'
+                            if placement in ('cpu','gpu'):
+                                self.assertEqual(payload['ngram_table_placement'], placement)
+                                self.assertEqual(command[command.index('--override-tensor') + 1], 'per_layer_token_embd=' + ('CPU' if placement == 'cpu' else 'CUDA0'))
                                 self.assertEqual(command[command.index('--lazy-mode') + 1], 'off')
                                 self.assertEqual(command[command.index('--ctx-size') + 1], str(QWEN4_MAX_CONTEXT * parallel))
                             else:
                                 self.assertNotIn('--override-tensor', command)
+                                self.assertNotIn('--lazy-mode', command)
                             if override.get('ngram_enabled',True):
                                 self.assertEqual(command[command.index('--spec-ngram-simple-size-m')+1],'48')
                             self.assertEqual(command[command.index('--model') + 1], str(model))

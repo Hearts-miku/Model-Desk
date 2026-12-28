@@ -65,17 +65,20 @@ class LoRATest(unittest.TestCase):
         # GET / should return index.html content exactly
         code, body = self.request('GET', '/')
         self.assertEqual(code, 200)
-        expected_index = (STATIC_DIR / 'index.html').read_text(encoding='utf-8')
+        expected_index = (STATIC_DIR / 'index.html').read_bytes().decode('utf-8')
         self.assertEqual(body, expected_index)
         # GET /app.js should return exact file content
         code, body = self.request('GET', '/app.js')
         self.assertEqual(code, 200)
-        expected_js = (STATIC_DIR / 'app.js').read_text(encoding='utf-8')
+        expected_js = (STATIC_DIR / 'app.js').read_bytes().decode('utf-8')
         self.assertEqual(body, expected_js)
+        code, body = self.request('GET', '/language.js')
+        self.assertEqual(code, 200)
+        self.assertEqual(body, (STATIC_DIR / 'language.js').read_bytes().decode('utf-8'))
         # GET /style.css should return exact file content
         code, body = self.request('GET', '/style.css')
         self.assertEqual(code, 200)
-        expected_css = (STATIC_DIR / 'style.css').read_text(encoding='utf-8')
+        expected_css = (STATIC_DIR / 'style.css').read_bytes().decode('utf-8')
         self.assertEqual(body, expected_css)
 
     def test_invalid_config_parameters(self):

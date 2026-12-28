@@ -66,8 +66,8 @@ def probe(kind, endpoint, api_key=None):
 
 def launch_payload(profile, model_path, root=None):
     # The caller validates the local asset path. Never accept a remote model path.
-    from launch_config import validate_parameters, FIXED_PARAMETERS
-    params = dict(profile['parameters'])
+    from launch_config import validate_parameters, FIXED_PARAMETERS, QWEN4_MODEL, normalize_ngram_placement
+    params = normalize_ngram_placement(dict(profile['parameters']))
     if params.get('model_engine') == 'llama.cpp':
         validate_parameters(params)
         from engine_defaults import llama_launch_defaults
@@ -82,7 +82,8 @@ def launch_payload(profile, model_path, root=None):
                 'n_gpu_layers':params.get('n_gpu_layers',48),'n_threads':params.get('n_threads',8),
                 **llama_launch_defaults(root, params),
                 'ngram_enabled':params.get('ngram_enabled',True),
-                **({'ngram_table_cpu':params['ngram_table_cpu']} if 'ngram_table_cpu' in params else {}),
+                **({'ngram_table_placement': params.get('ngram_table_placement', 'auto')}
+                   if params['model_name'] == QWEN4_MODEL else {}),
                 'use_mmap':False,'load_mode':'none','use_mlock':False,
                 # Audited xllamacpp 2026.10.11870 enum values: F16=1, Q8_0=8.
                 'cache_type_k':8 if params.get('kv_cache_type')=='q8_0' else 1,

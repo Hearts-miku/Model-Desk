@@ -43,6 +43,30 @@ class ManagementAuthTests(unittest.TestCase):
         self.app.telemetry.sample={'ts':time.time(),'gpus':[{'total_bytes':100*1024**3,'free_bytes':90*1024**3}], 'system_memory':{'commit_available_bytes':140*1024**3}}
     def tearDown(self):
         self.server.shutdown();self.server.server_close();self.thread.join();self.tmp.cleanup()
+    def test_reveal_service_key(self):
+        from app import Handler
+        from http.client import HTTPConnection
+        with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
+            server.app=self.app
+            threading.Thread(target=server.serve_forever,daemon=True).start()
+            try:
+                def request(token):
+                    conn=HTTPConnection(*server.server_address,timeout=5)
+                    try:
+                        conn.request('POST','/api/profile/api-key','{}',
+                                     {'Content-Type':'application/json','X-Desk-Token':token})
+                        response=conn.getresponse()
+                        self.assertEqual(response.getheader('Cache-Control'),'no-store')
+                        return response.status,json.loads(response.read())
+                    finally:
+                        conn.close()
+                self.assertEqual(request('')[0],403)
+                self.assertEqual(request(self.app.token),(200,{'endpoint':self.endpoint,'api_key':'query-key'}))
+                self.app.config['backends']['xinference']['endpoint']='http://localhost:1111'
+                self.assertEqual(request(self.app.token)[1]['api_key'],'')
+            finally:
+                server.shutdown()
+
     def test_load_unload_use_admin_while_probes_use_query_key(self):
         self.app.store.create_job('load',{'model_id':self.model['id']})
         result=self.app.execute(self.app.store.claim())

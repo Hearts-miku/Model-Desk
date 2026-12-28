@@ -31,7 +31,7 @@ let operatorReply = async () => ({ready:true, mode:'qwen_fla'});
 const calls = [];
 let modelReply = async selected => selected === root ? [primary, bad] : [];
 const context = vm.createContext({
-    document: {getElementById:get, querySelector:() => new Element('tbody'), createElement:tag => new Element(tag)},
+    document: {documentElement:{}, querySelectorAll:selector => selector === '*' ? [...elements.values()] : [], getElementById:get, querySelector:() => new Element('tbody'), createElement:tag => new Element(tag)},
     Option: class extends Element { constructor(text, value) { super('option'); this.textContent=text; this.value=value; } },
     fetch: async (url, options={}) => {
         calls.push({url, options});
@@ -50,11 +50,21 @@ const context = vm.createContext({
     setInterval:()=>{}, console, alert:()=>{}, confirm:()=>{throw new Error('Training confirmation must not occur');}
 });
 (async () => {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/language.js'), 'utf8'), context);
     await vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/app.js'), 'utf8'), context);
     assert.equal(get('model-select').value, primary.path);
     assert.equal(get('model-select').children.find(x=>x.value===bad.path).disabled, true);
     assert.equal(elements.has('model-path'), false);
     assert.equal(get('acceleration').value, 'none');
+    const before = calls.length;
+    get('language').value='en';
+    await get('language').fire('change');
+    assert.match(get('model-scan-status').textContent, /Models found: 2. Available: 1/);
+    assert.equal(get('model-select').value, primary.path);
+    assert.equal(calls.length, before);
+    get('language').value='zh-CN';
+    await get('language').fire('change');
+    assert.match(get('model-scan-status').textContent, /扫描完成/);
     get('acceleration').value='qwen_fla';
     get('precision').value='bf16';
     await get('acceleration').fire('change');

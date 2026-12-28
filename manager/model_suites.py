@@ -8,7 +8,7 @@ ROLES = {'diffusion_models': '图像生成主模型', 'text_encoders': '文本 /
 COMPONENT_DIRS = set(ROLES) | {'checkpoints', 'loras', 'controlnet', 'clip_vision', 'detection', 'upscale_models', 'audio_encoders', 'model_patches', 'latent_upscale_models'}
 
 
-def group_comfy_suites(models):
+def group_comfy_suites(models, external_root=None):
     """Exact filename recipes avoid merging unrelated weights in shared folders.
 
     Main checkpoint variants stay distinct; encoders/VAE may be shared by suites.
@@ -25,7 +25,8 @@ def group_comfy_suites(models):
             'seedvr2_7b_int8_convrot.safetensors': 'SeedVR2 7B',
         }
         is_ltx = p.name == 'ltx-2.5-22b-distilled-transformer-bf16.safetensors'
-        is_wan_animate = p == Path('shared/video/diffusion_models/Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors')
+        video_dirs = [Path('shared/video')] if external_root is None else [external_root/'video', external_root/'shared/video']
+        is_wan_animate = p.parent.parent in video_dirs and p.name == 'Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors'
         if is_ltx or is_wan_animate or p.name in seedvr_variants:
             base = p.parent.parent
             if is_wan_animate:
@@ -52,7 +53,7 @@ def group_comfy_suites(models):
                     (str(base/'latent_upscale_models'/'ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors'), '空间超分模型'),
                 ]
                 union = str(base/'loras'/'ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors')
-                if base == Path('shared/video') and union in lookup:
+                if base in video_dirs and union in lookup:
                     dependencies.append((union, '可选 · LTX-2.3 Union Control IC-LoRA（2.5 兼容性未验证）'))
             else:
                 name, quant, version = seedvr_variants[p.name], 'INT8', '2'

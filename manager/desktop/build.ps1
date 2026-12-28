@@ -35,6 +35,8 @@ $arguments = @('/nologo','/target:winexe','/platform:anycpu','/optimize+','/utf8
 foreach($reference in @('WPF\PresentationFramework.dll','WPF\PresentationCore.dll','WPF\WindowsBase.dll','System.Xaml.dll','System.Web.Extensions.dll','System.Net.Http.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll','System.Windows.Forms.dll','System.Drawing.dll')) {
     $arguments += '/reference:'+(Join-Path $framework $reference)
 }
+$arguments += '/resource:'+(Join-Path $deskRoot 'manager\web\en.json')+',en.json'
+$arguments += (Join-Path $PSScriptRoot 'Language.cs')
 $arguments += (Join-Path $PSScriptRoot 'Desktop.cs')
 $arguments += (Join-Path $out 'PayloadInfo.cs')
 & $compiler @arguments

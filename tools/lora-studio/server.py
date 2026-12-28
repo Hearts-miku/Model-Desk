@@ -264,11 +264,11 @@ class LoRAHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps(defaults, ensure_ascii=False).encode('utf-8'))
             return
-        if path_only in ('/', '/index.html', '/app.js', '/style.css'):
+        if path_only in ('/', '/index.html', '/app.js', '/language.js', '/style.css'):
             if path_only == '/' or path_only == '/index.html':
                 file_path = self.static_dir / 'index.html'
-            elif path_only == '/app.js':
-                file_path = self.static_dir / 'app.js'
+            elif path_only in ('/app.js', '/language.js'):
+                file_path = self.static_dir / path_only[1:]
             else:  # '/style.css'
                 file_path = self.static_dir / 'style.css'
             if file_path.is_file():

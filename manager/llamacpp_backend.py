@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 import adapters
 from core import atomic_json
+from model_roots import model_path
 
 WORKER = '127.0.0.1:19982'
 
@@ -21,9 +22,10 @@ def control(root, action, timeout=45):
     return json.loads(p.stdout.decode())
 
 def launch(root, endpoint, profile, path, admin, progress=lambda message:None, *, system_reserve_gib=16):
-    root=Path(root).resolve(); path=Path(path).resolve()
-    if not path.is_relative_to(root/'shared') or not path.is_file() or path.suffix.lower()!='.gguf':
-        raise ValueError('llama.cpp 仅加载 shared 内的本地 GGUF 文件')
+    root=Path(root).resolve()
+    path = model_path(root, path, shared_only=True)
+    if not path.is_file() or path.suffix.lower()!='.gguf':
+        raise ValueError('llama.cpp 仅加载本地模型目录内的 GGUF 文件')
     if endpoint!='http://127.0.0.1:9997':
         raise ValueError('专用 llama.cpp Worker 使用本机 9997 管理接口')
     payload=adapters.launch_payload(profile,path,root=root)

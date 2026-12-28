@@ -14,6 +14,7 @@ import time
 
 import adapters
 from core import atomic_json, read_json
+from model_roots import model_path
 
 DISTRO = 'ModelDesk-vLLM'
 ENDPOINT = 'http://127.0.0.1:9997'
@@ -104,14 +105,13 @@ def linux_path(path):
     return '/mnt/'+p.drive[0].lower()+'/'+p.as_posix()[3:]
 
 def manifest(root, model):
-    directory = (Path(root)/model['path']).resolve()
-    shared = (Path(root)/'shared').resolve()
-    if not directory.is_relative_to(shared) or not directory.is_dir():
-        raise ValueError('vLLM 只加载 shared 内的完整模型目录')
+    directory = model_path(root, model['path'], shared_only=True)
+    if not directory.is_dir():
+        raise ValueError('vLLM 只加载本地模型库内的完整模型目录')
     files = []
     for path in sorted(directory.iterdir()):
         if path.is_file() and path.suffix in {'.safetensors','.json','.model','.txt','.jinja','.tiktoken'}:
-            if path.is_symlink() or not path.resolve().is_relative_to(shared):
+            if path.is_symlink() or not path.resolve().is_relative_to(directory):
                 raise ValueError('vLLM 缓存不接受指向模型库外部的文件')
             st = path.stat()
             files.append({'name':path.name, 'size':st.st_size, 'mtime_ns':st.st_mtime_ns})

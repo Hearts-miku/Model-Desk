@@ -3,7 +3,8 @@ import json
 import math
 from pathlib import Path
 
-from launch_config import QWEN4_MAX_CONTEXT, QWEN4_MODEL
+from launch_config import QWEN4_MAX_CONTEXT, QWEN4_MODEL, normalize_ngram_placement
+from model_roots import model_path
 
 GIB = 1024**3
 
@@ -28,21 +29,22 @@ def calibrated_ltx(model):
             and model['bytes'] == sum(LTX_CALIBRATED_COMPONENTS.values()))
 
 
-def estimate_model(root, model, parameters=None):
-    p = parameters or {}
+def estimate_model(root, model, parameters=None, *, roots=None):
+    p = normalize_ngram_placement(parameters or {})
     weights = max(0, model['bytes']) / GIB
     replicas = max(1, int(p.get('replica', 1)))
     concurrency = max(1, int(p.get('request_limits') or 1))
     config = {}
-    path = (Path(root)/model['path']).resolve()
-    if not path.is_relative_to(Path(root).resolve()):
-        raise ValueError('模型路径超出工作空间')
-    if path.is_file():
-        path = path.parent
-    try:
-        config = json.loads((path/'config.json').read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        pass
+    path = None
+    if not model.get('missing'):
+        path = model_path(root, model['path'], roots=roots)
+        if path.is_file():
+            path = path.parent
+        try:
+            if not (path/'config.json').is_symlink():
+                config = json.loads((path/'config.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            pass
     if not isinstance(config, dict):
         config = {}
     cfg = config.get('text_config', config)
@@ -107,22 +109,31 @@ def estimate_model(root, model, parameters=None):
         # UMA totals count each weight buffer once.
         layers_with_output = 41 if qwen4 else 65
         fraction = min(1, p.get('n_gpu_layers',48)/layers_with_output)
-        cpu_table = 0
-        if p.get('ngram_table_cpu') and model.get('quantization') == 'UD-Q4_K_M':
+        table_gib = 0
+        placement = p.get('ngram_table_placement', 'auto')
+        if qwen4 and model.get('quantization') == 'UD-Q4_K_M':
             # This published split contains only the n-gram embedding tensor.
             table_shard = 'qwen4-35b-a3b-ud-q4_k_m-00002-of-00002.gguf'
             table_bytes = next((f['bytes'] for f in model.get('files', [])
                                 if Path(f['path']).name.lower() == table_shard and f['bytes'] == 11520258240), 0)
-            cpu_table = table_bytes/GIB
+            table_gib = table_bytes/GIB
+        cpu_table = table_gib if placement != 'gpu' else 0
         runtime = 4
         if qwen4:
             runtime += 2*context/QWEN4_MAX_CONTEXT  # context-dependent indexer buffers
-            projector = path/'components/mmproj-BF16.gguf'
-            if projector.is_file():
+            projector = path/'components/mmproj-BF16.gguf' if path else None
+            if projector and projector.is_file() and projector.resolve() == projector:
                 runtime += projector.stat().st_size/GIB
-        gpu = (weights-cpu_table)*fraction+cache+runtime
+        gpu = (weights-table_gib)*fraction+(table_gib-cpu_table)+cache+runtime
         from engine_defaults import llama_defaults
-        host = cpu_table+(weights-cpu_table)*(1-fraction)+2+llama_defaults(root)['cache_ram_mib']/1024
+        host = cpu_table+(weights-table_gib)*(1-fraction)+2+llama_defaults(root)['cache_ram_mib']/1024
+        if table_gib and placement == 'auto':
+            warnings.append('自动加载的 N-gram 文件映射页可能驻留系统内存，按完整表预留。')
+        elif table_gib and placement == 'gpu':
+            # b12973 fit-params reports a full-sized host compute buffer even
+            # when the IQ4_NL table itself is allocated on CUDA0.
+            host += table_gib
+            warnings.append('当前 IQ4_NL N-gram 表显存模式仍可能需要整表大小的主机计算缓冲区。')
         mode = 'llamacpp_qwen4_sparse' if qwen4 else 'llamacpp_partial_offload'
     warnings.append('临时张量与加载副本为经验余量；长上下文、多模态和后端算法仍可能超出估算')
     if not p and calibrated_ltx(model):
