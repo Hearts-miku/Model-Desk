@@ -12,6 +12,8 @@
 
 ## 三步启动
 
+![下载安装包、叫 AI、替换成本地的 AI 模型](docs/quick-install/zh.png)
+
 1. 下载 [v0.10.0 ZIP](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.0/Model-Desk-0.10.0-windows-arm64.zip)（约 20 MiB），将整个压缩包解压到可写的新目录，例如 `D:\ModelDesk`。GitHub 自动生成的 Source code 压缩包只含源码。
 2. 双击 **Model Desk.exe**。首次启动会在 `data/` 展开运行时。桌面卡片连接成功后，可从菜单打开[网页管理](http://127.0.0.1:8765)。
 3. 将已有模型放入对应目录，例如 `shared/llm/MyModel/model.gguf`，点击 **扫描模型库**。即使没有安装推理后端，也可以查看资源、搜索模型和检查文件。
