@@ -5,6 +5,18 @@ description: 使用和维护 Windows ARM64 上的 Model Desk 本地模型工作�
 
 # Model Desk
 
+## AI 快速安装
+
+解压完整的 Windows ARM64 便携包，在该目录打开 Codex，复制以下提示词。若未安装 Skill，请让助手直接读取本文件。纯网页聊天助手只能指导操作，自动检查需要本机文件和命令执行权限。
+
+> 请读取当前目录的 skills/model-desk/SKILL.md，帮我安装并验证 Model Desk。先做离线检查，确认系统架构、GPU、驱动、内存、剩余磁盘和已有模型。优先复用已有环境，问清我想做什么，推荐一个兼容的后端和一个适合我的模型。说明下载来源、大小、目标路径和风险。已授权的操作直接继续，未授权的大文件下载、覆盖和切换现有服务先问我。安装后检查目录扫描、后端连接并用最小请求验证推理，逐项报告成功、失败和未验证的步骤。不要泄露密钥或改动我原来的模型。
+
+**English prompt**
+
+> Read skills/model-desk/SKILL.md in this extracted folder and help me set up Model Desk. Check Windows architecture, GPU, drivers, memory, disk and existing models offline. Ask about my use case. Recommend one compatible backend and model with sources, sizes, paths and risks. Reuse existing installations. Ask before any unapproved large download, overwrite or service switch. Verify indexing, connectivity and a minimal inference separately. Report failures and skipped checks. Keep credentials private and preserve existing models.
+
+执行快速安装时先定位包含 `Model Desk.exe` 的真实目录，读取 [安装步骤](references/quick-install.md)。如果 Skill 已复制到用户技能目录，从用户指定的工作空间读取项目文档和执行命令。
+
 在用户指定的 Model Desk 工作空间操作。本机默认是 `D:\AI models`。执行操作前核对目标根目录与实例。新机器、迁移后或自定义端口的实例以实际配置为准。需要启停、安装或卸载时，先看任务和相关后端队列，再操作指定的模型或服务。
 
 ## 按任务读取

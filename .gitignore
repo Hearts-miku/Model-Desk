@@ -9,6 +9,9 @@
 /tools/lora-studio/sample.jsonl
 !/tools/backends/
 /tools/backends/*
+!/tools/backends/xinference/
+/tools/backends/xinference/*
+!/tools/backends/xinference/launch.py
 !/tools/backends/comfyui/
 /tools/backends/comfyui/*
 !/tools/backends/comfyui/launch.py
@@ -40,7 +43,7 @@
 data/
 cache/
 shared/
-xinference/
+/xinference/
 configs/manager.json
 **/__pycache__/
 *.log

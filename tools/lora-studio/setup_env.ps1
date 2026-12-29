@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Creates an isolated LoRA‑Studio environment using the embedded CPython 3.13.9 ARM64 runtime.
 
@@ -7,6 +7,7 @@
     It never touches the global Xinference backend; wheels may be downloaded from the approved NVIDIA and PyPI indexes, with the local cache reused, and performs no training or model loading.
 #>
 
+param([switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
 $ScriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $EnvRoot = Join-Path $ScriptRoot 'env'
@@ -14,19 +15,27 @@ $ScriptsDir = Join-Path $EnvRoot 'Scripts'
 $LibDir = Join-Path $EnvRoot 'Lib\site-packages'
 $SrcPython = Join-Path $ScriptRoot '..\..\tools\python'
 $UvExe = Join-Path $ScriptRoot '..\..\tools\uv\uv.exe'
-$CacheDir = 'D:\AI models\cache\lora-uv'
-$FindLinks = 'D:\AI models\cache\installers'
+$Workspace = [IO.Path]::GetFullPath((Join-Path $ScriptRoot '../..'))
+$CacheDir = Join-Path $Workspace 'cache/lora-uv'
+$FindLinks = Join-Path $Workspace 'cache/installers'
+$CudaLinks = Join-Path $Workspace 'configs/cuda-arm64.html'
 $ReqIn = Join-Path $ScriptRoot 'requirements.in'
 $ReqLock = Join-Path $ScriptRoot 'requirements.lock'
 $RestoreQwenAcceleration = Test-Path (Join-Path $EnvRoot '.qwen-acceleration')
-$LoRAConstraints = Join-Path $ScriptRoot '..\..\configs\xinference-lock.txt'
 $LoRAConstraints = Join-Path $ScriptRoot 'loara_constraints.txt'
 
+foreach ($required in @($UvExe, $CudaLinks, (Join-Path $SrcPython 'python.exe'), $ReqIn, $LoRAConstraints)) {
+    if (!(Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing $required. Extract the full Windows ARM64 portable ZIP." }
+}
+& $UvExe --version
+if ($LASTEXITCODE) { throw 'Cannot run uv.' }
+if ($CheckOnly) { Write-Host "Prerequisites found. Cache: $CacheDir. Wheels: $FindLinks"; exit 0 }
+New-Item -ItemType Directory -Force -Path $CacheDir,$FindLinks | Out-Null
 # Guard: allow rerun only if installer marker matches expected version
 $MarkerPath = Join-Path $EnvRoot '.installer-marker'
 if (Test-Path $EnvRoot) {
     if (Test-Path $MarkerPath) {
-        $marker = (Get-Content $MarkerPath -Raw).Trim()
+        $marker = (Get-Content $MarkerPath -Raw -Encoding UTF8).Trim()
         if ($marker -eq "$PSScriptRoot|python313") {
             Write-Host "Existing environment matches this installer – proceeding."
         } else {
@@ -61,10 +70,12 @@ foreach ($file in $RuntimeFiles) {
 $pthPath = Join-Path $ScriptsDir 'python313._pth'
 @('python313.zip','.', '../Lib/site-packages') | Set-Content -Path $pthPath -Encoding ASCII
 
+# Keep incomplete installations retryable in this dedicated environment.
+Set-Content -LiteralPath $MarkerPath -Value "$PSScriptRoot|python313" -Encoding UTF8
 # Compile lock file with uv (using the dedicated interpreter)
 & $UvExe pip compile $ReqIn `
     --output-file $ReqLock `
-    --extra-index-url https://pypi.nvidia.com/nvtorch_oot/ `
+    --find-links $CudaLinks `
     --index-url https://pypi.org/simple `
     --python (Join-Path $ScriptsDir 'python.exe') `
     --constraint $LoRAConstraints `
@@ -86,7 +97,7 @@ if ($LASTEXITCODE -ne 0) {
     -t $LibDir `
     --require-hashes `
     --link-mode copy `
-    --extra-index-url https://pypi.nvidia.com/nvtorch_oot/ `
+    --find-links $CudaLinks `
     --index-url https://pypi.org/simple `
     --find-links $FindLinks `
     --cache-dir $CacheDir `
@@ -100,10 +111,6 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "✅ Isolated LoRA‑Studio environment created at $EnvRoot"
-# Write installer marker for future safe reruns
-$MarkerContent = "$PSScriptRoot|python313"
-Set-Content -Path $MarkerPath -Value $MarkerContent -Encoding ASCII
-
 # pip sync removes packages outside the base lock; restore an explicitly installed profile.
 if ($RestoreQwenAcceleration) {
     & (Join-Path $ScriptRoot 'install_qwen_acceleration.ps1')

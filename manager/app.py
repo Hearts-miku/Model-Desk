@@ -167,7 +167,7 @@ class App:
                 profile['memory_estimate'] = model['memory_estimate']
             model['directory_category'] = directory_category(model)
             model['runtime'] = runtime_status(model, backends, cfg['profiles'], jobs)
-        return {'version':'0.10.0', 'root':str(self.root), 'token':self.token,
+        return {'version':'0.10.1', 'root':str(self.root), 'token':self.token,
                 'hardware':self.telemetry.hardware, 'telemetry':self.telemetry.sample,
                 'memory_budget':memory_budget(self.telemetry.sample, cfg['reserve_system_gib']),
                 'backends':backends, 'settings':cfg, 'models':models, 'inventory':inventory_summary(models),
@@ -652,7 +652,7 @@ class App:
                 self.backends[backend_name] = refreshed
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = 'AIModelDesk/0.10.0'
+    server_version = 'AIModelDesk/0.10.1'
 
     @property
     def app(self): return self.server.app
@@ -686,7 +686,7 @@ class Handler(BaseHTTPRequestHandler):
             path = urlsplit(self.path).path
             if path == '/api/state': return self.send(200,self.app.snapshot())
             if path == '/api/history': return self.send(200,self.app.store.history())
-            if path == '/api/health': return self.send(200,{'ok':True,'version':'0.10.0'})
+            if path == '/api/health': return self.send(200,{'ok':True,'version':'0.10.1'})
             if path == '/api/export':
                 return self.send(200,{'models':self.app.store.models(),'jobs':self.app.store.jobs(),'hardware':self.app.telemetry.hardware},extra={'Content-Disposition':'attachment; filename="model-desk-export.json"'})
             static = {'/':'index.html','/app.js':'app.js','/language.js':'language.js','/en.json':'en.json','/launch-editor.js':'launch-editor.js','/style.css':'style.css'}.get(path)

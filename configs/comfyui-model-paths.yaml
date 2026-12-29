@@ -1,5 +1,5 @@
 model_desk:
-  base_path: D:/AI models/
+  base_path: ../
   is_default: true
   checkpoints: shared/image/checkpoints
   diffusion_models: |

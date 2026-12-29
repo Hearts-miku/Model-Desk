@@ -5,7 +5,7 @@ sentencepiece==0.2.2
 einops==0.8.2
 # Xinference requires click<8.2; HF Hub 1.31+ requires click>=8.4.2.
 huggingface-hub==1.15.0
-transformers==5.10.0
+transformers==5.10.4
 xoscar==0.12.3+modeldesk.arm64.2
 
 qwen-vl-utils==0.0.14

@@ -294,7 +294,7 @@ tqdm==4.70.1
     #   peft
     #   transformers
     #   xinference
-transformers==5.10.0
+transformers==5.10.4
     # via
     #   -r configs/xinference-requirements.txt
     #   peft

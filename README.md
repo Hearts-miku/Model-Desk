@@ -1,6 +1,6 @@
 # Model Desk
 
-简体中文 · [English](README.en.md) &nbsp; | &nbsp; [下载 Windows ARM64 便携版](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.0/Model-Desk-0.10.0-windows-arm64.zip) · [所有版本](https://github.com/Hearts-miku/Model-Desk/releases) · [MIT](LICENSE)
+简体中文 · [English](README.en.md) &nbsp; | &nbsp; [下载 Windows ARM64 便携版](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.1/Model-Desk-0.10.1-windows-arm64.zip) · [所有版本](https://github.com/Hearts-miku/Model-Desk/releases) · [MIT](LICENSE)
 
 **Windows 11 ARM64 上的本地 AI 模型工作台。** 在网页里整理模型、检查分片、配置推理后端，跑任务时用桌面卡片随时查看 GPU 和内存占用。
 
@@ -14,7 +14,11 @@
 
 ![下载安装包、叫 AI、替换成本地的 AI 模型](docs/quick-install/zh.png)
 
-1. 下载 [v0.10.0 ZIP](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.0/Model-Desk-0.10.0-windows-arm64.zip)（约 20 MiB），将整个压缩包解压到可写的新目录，例如 `D:\ModelDesk`。GitHub 自动生成的 Source code 压缩包只含源码。
+**让 AI 协助安装** · 解压后在便携包目录打开 Codex，输入「请读取 skills/model-desk/SKILL.md，按 AI 快速安装流程检查这台电脑，先给我一个适合的本地模型和后端方案」。[完整提示词](skills/model-desk/SKILL.md#ai-快速安装) · [离线检查与可选后端安装](skills/model-desk/references/quick-install.md)
+
+只整理已有模型时，直接按照下面的步骤启动即可。
+
+1. 下载 [v0.10.1 ZIP](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.1/Model-Desk-0.10.1-windows-arm64.zip)（约 38 MiB），将整个压缩包解压到可写的新目录，例如 `D:\ModelDesk`。GitHub 自动生成的 Source code 压缩包只含源码。
 2. 双击 **Model Desk.exe**。首次启动会在 `data/` 展开运行时。桌面卡片连接成功后，可从菜单打开[网页管理](http://127.0.0.1:8765)。
 3. 将已有模型放入对应目录，例如 `shared/llm/MyModel/model.gguf`，点击 **扫描模型库**。即使没有安装推理后端，也可以查看资源、搜索模型和检查文件。
 
@@ -26,10 +30,10 @@
 <summary>校验下载文件 · SHA-256</summary>
 
 ```powershell
-Get-FileHash .\Model-Desk-0.10.0-windows-arm64.zip -Algorithm SHA256
+Get-FileHash .\Model-Desk-0.10.1-windows-arm64.zip -Algorithm SHA256
 ```
 
-`acb815925404e86820104c1a2a98f281081b64175ad37e39113bf190acf0db18`
+`7cae0fb54a4ff7e026b88d68debf238caaef3a9b735e786207a818829068d7d0`
 
 </details>
 

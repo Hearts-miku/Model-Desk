@@ -1,6 +1,6 @@
 # Model Desk
 
-[简体中文](README.md) · English &nbsp; | &nbsp; [Download for Windows ARM64](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.0/Model-Desk-0.10.0-windows-arm64.zip) · [Releases](https://github.com/Hearts-miku/Model-Desk/releases) · [MIT](LICENSE)
+[简体中文](README.md) · English &nbsp; | &nbsp; [Download for Windows ARM64](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.1/Model-Desk-0.10.1-windows-arm64.zip) · [Releases](https://github.com/Hearts-miku/Model-Desk/releases) · [MIT](LICENSE)
 
 **A local AI model manager for Windows 11 on Arm.** Organize model files, check shards and configure inference backends in a browser. Keep the desktop card nearby to watch GPU and memory use while your jobs run.
 
@@ -14,7 +14,11 @@ Click **English** on the desktop card or choose a language in Settings. In the w
 
 ![Download the package, call AI, switch to a local model](docs/quick-install/en.png)
 
-1. Download the [v0.10.0 ZIP](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.0/Model-Desk-0.10.0-windows-arm64.zip) (about 20 MiB). Extract the entire archive into a new writable directory such as `D:\ModelDesk`. GitHub's “Source code” archives require a separate build.
+**AI-assisted setup** · Open the extracted folder in Codex and ask it to read `skills/model-desk/SKILL.md`, check this computer offline and recommend a local model and backend. [Copy the English prompt](skills/model-desk/SKILL.md#ai-快速安装) · [Optional installation commands](skills/model-desk/references/quick-install.md)
+
+To browse existing models, follow the steps below. No AI assistant is required.
+
+1. Download the [v0.10.1 ZIP](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.1/Model-Desk-0.10.1-windows-arm64.zip) (about 38 MiB). Extract the entire archive into a new writable directory such as `D:\ModelDesk`. GitHub's “Source code” archives require a separate build.
 2. Open **Model Desk.exe**. It unpacks its runtime under `data/` on first launch. Once connected, open the [local web UI](http://127.0.0.1:8765) from the card menu.
 3. Place a model in a category folder, for example `shared/llm/MyModel/model.gguf`. Click **扫描模型库** (Scan library). Search, file checks and hardware monitoring work even with all backends offline.
 
@@ -26,10 +30,10 @@ The ZIP includes ARM64 Python, the desktop and web interfaces, LoRA Studio UI an
 <summary>Verify the download · SHA-256</summary>
 
 ```powershell
-Get-FileHash .\Model-Desk-0.10.0-windows-arm64.zip -Algorithm SHA256
+Get-FileHash .\Model-Desk-0.10.1-windows-arm64.zip -Algorithm SHA256
 ```
 
-`acb815925404e86820104c1a2a98f281081b64175ad37e39113bf190acf0db18`
+`7cae0fb54a4ff7e026b88d68debf238caaef3a9b735e786207a818829068d7d0`
 
 </details>
 

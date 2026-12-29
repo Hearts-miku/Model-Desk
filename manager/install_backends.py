@@ -1,6 +1,8 @@
 """Reproducible backend bootstrap. Downloads software only, never model weights."""
 from pathlib import Path
 import concurrent.futures
+import subprocess
+import platform
 import gzip
 import hashlib
 import json
@@ -15,7 +17,7 @@ import zipfile
 
 ROOT=Path(__file__).resolve().parent.parent
 DOWNLOADS=ROOT/'cache'/'installers'
-OPENER=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+OPENER=urllib.request.build_opener()
 
 def fetch(url):
     req=urllib.request.Request(url,headers={'Accept-Encoding':'gzip','User-Agent':'ModelDesk-Installer/0.3'})
@@ -173,8 +175,89 @@ def prefetch(names):
                 errors.append(futures[f]);print('FAILED',futures[f],str(exc),flush=True)
     if errors:raise RuntimeError('Prefetch failed: '+','.join(errors))
 
+UV = ROOT/'tools/uv/uv.exe'
+XOSCAR = 'xoscar-0.12.3+modeldesk.arm64.2-cp313-cp313-win_arm64.whl'
+KINDS = {'comfyui': '0.43.0', 'xinference': '4.1.0'}
+
+
+def check_package():
+    """Offline checks only. Do not touch live engines, models or credentials."""
+    required = ['AGENTS.md', 'MODEL_INSTALLATION.md', 'skills/model-desk/SKILL.md',
+                'manager/model_roots.py', 'configs/comfyui-model-paths.yaml', 'configs/cuda-arm64.html',
+                'tools/python/python.exe', 'tools/lora-studio/setup_env.ps1',
+                'tools/uv/uv.exe', 'tools/backends/build/apply_xinference_nvml.py']
+    for kind in KINDS:
+        required.extend([f'tools/backends/{kind}/launch.py', f'configs/{kind}-lock.txt'])
+    missing = [name for name in required if not (ROOT/name).is_file()]
+    if missing:
+        raise FileNotFoundError('Extract the full portable release. Missing: ' + ', '.join(missing))
+    if sys.platform != 'win32' or platform.machine().upper() != 'ARM64':
+        raise RuntimeError('This release targets Windows ARM64')
+    subprocess.run([str(UV), '--version'], check=True)
+    print('Workspace:', ROOT)
+    print('Free GiB:', round(shutil.disk_usage(ROOT).free / 2**30, 1))
+    print('Portable files OK. Backend dependencies and GPU not tested.')
+
+
+def setup(kind):
+    """Install one optional environment in a fresh workspace only."""
+    if kind not in KINDS:
+        raise ValueError('Choose comfyui or xinference')
+    check_package()
+    folder = ROOT/'tools/backends'/kind
+    env = folder/'env'
+    marker = env/'.modeldesk-incomplete'
+    config = ROOT/'configs/backends.json'
+    def settings():
+        return json.loads(config.read_text(encoding='utf-8-sig')) if config.exists() else {}
+    if settings().get(kind, {}).get('ready') or (env.exists() and not marker.is_file()):
+        raise RuntimeError('Existing backend detected. Use a new workspace.')
+    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    if kind == 'xinference':
+        wheel = ROOT/'tools/installation-assets'/XOSCAR
+        if not wheel.is_file() or hashlib.sha256(wheel.read_bytes()).hexdigest() != '3916834f6b304b734b149d44c388d7b4bfbd1e5a9bb99d5cf09547e44a254440':
+            raise RuntimeError('Missing or invalid Xoscar wheel. Use the portable release.')
+    if not env.exists():
+        env.mkdir()
+        marker.touch()
+    for src in (ROOT/'tools/python').iterdir():
+        if src.is_file():
+            shutil.copy2(src,env/src.name)
+    (env/'Lib/site-packages').mkdir(parents=True,exist_ok=True)
+    (env/'python313._pth').write_text('python313.zip\n.\nLib/site-packages\n../app\nimport site\n',encoding='ascii')
+    python = str(env/'python.exe')
+    cmd = [str(UV),'pip','install','--python',python,'--no-python-downloads',
+           '--only-binary',':all:','--no-deps','--cache-dir',str(ROOT/'cache/uv'),
+           '--find-links',str(DOWNLOADS),'--index-url','https://pypi.org/simple',
+           '--find-links',str(ROOT/'configs/cuda-arm64.html'),
+           '-r',str(ROOT/f'configs/{kind}-lock.txt')]
+    if kind == 'xinference':
+        cmd.extend(str(w) for w in sorted(wheel.parent.glob('*.whl')) if w.name in {XOSCAR, 'cryptography-50.0.2-cp313-abi3-win_arm64.whl', 'setproctitle-1.3.8-cp313-cp313-win_arm64.whl', 'quantile_python-1.1-py3-none-any.whl'})
+    options = os.environ.copy()
+    options.setdefault('UV_CONCURRENT_DOWNLOADS', '5')
+    subprocess.run(cmd, check=True, env=options)
+    if kind == 'comfyui' and not (folder/'app/main.py').is_file():
+        if (folder/'app').exists():
+            raise RuntimeError('Incomplete ComfyUI app directory. Inspect before retrying.')
+        comfy_source()
+    if kind == 'xinference':
+        subprocess.run([sys.executable,str(ROOT/'tools/backends/build/apply_xinference_nvml.py')],check=True)
+    probe = 'import torch, torchvision; '
+    probe += 'from xinference.deploy.cmdline import local; import xoscar' if kind == 'xinference' else 'import yaml, folder_paths, comfy.model_management'
+    subprocess.run([python,'-c',probe],check=True,cwd=folder)
+    subprocess.run([python,'-c','import torch; torch.zeros(1,device="cuda")'],check=True)
+    from core import atomic_json
+    record = settings()
+    record[kind] = dict(ready=True,version=KINDS[kind],architecture='win_arm64')
+    atomic_json(config,record)
+    marker.unlink()
+    print(kind, 'dependencies installed. Start from Model Desk and verify the local API.')
+
+
 if __name__=='__main__':
-    if sys.argv[1:] == ['bootstrap']:bootstrap()
+    if sys.argv[1:] == ['check']:check_package()
+    elif len(sys.argv)==3 and sys.argv[1]=='setup':setup(sys.argv[2])
+    elif sys.argv[1:] == ['bootstrap']:bootstrap()
     elif sys.argv[1:] == ['vendor']:vendor()
     elif sys.argv[1:] == ['comfy']:comfy_source()
     elif sys.argv[1:2] == ['prefetch']:prefetch(sys.argv[2:])

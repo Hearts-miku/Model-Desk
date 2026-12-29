@@ -59,6 +59,7 @@ def model_configs(root):
     if extra:
         # JSON is a YAML subset. Keep the user's primary mapping untouched.
         generated = root/'data/comfyui/model-desk-extra-paths.json'
+        generated.parent.mkdir(parents=True, exist_ok=True)
         generated.write_text(json.dumps(extra, ensure_ascii=False), encoding='utf-8')
         paths.append(str(generated))
     return paths
