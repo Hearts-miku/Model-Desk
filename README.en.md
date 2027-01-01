@@ -1,22 +1,90 @@
-# Model Desk
+<h1 align="center">Model Desk</h1>
 
-[简体中文](README.md) · English &nbsp; | &nbsp; [Download for Windows ARM64](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.1/Model-Desk-0.10.1-windows-arm64.zip) · [Releases](https://github.com/Hearts-miku/Model-Desk/releases) · [MIT](LICENSE)
+<p align="center"><strong>Manage local models on Windows and connect your AI assistant to a model running on your PC.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/Hearts-miku/Model-Desk/releases/tag/v0.10.1"><img alt="Release v0.10.1" src="https://img.shields.io/badge/Release-v0.10.1-167864"></a>
+  <img alt="Windows 11 ARM64" src="https://img.shields.io/badge/Windows_11-ARM64-1769aa">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-455468"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.1/Model-Desk-0.10.1-windows-arm64.zip"><strong>Download portable ZIP · 38 MiB</strong></a> &nbsp; · &nbsp;
+  <a href="#setup">AI-assisted setup</a> &nbsp; · &nbsp;
+  <a href="#custom">Customize</a> &nbsp; · &nbsp;
+  <a href="https://github.com/Hearts-miku/Model-Desk/releases">Releases</a> &nbsp; · &nbsp;
+  <a href="README.md">简体中文</a>
+</p>
 
 **A local AI model manager for Windows 11 on Arm.** Organize model files, check shards and configure inference backends in a browser. Keep the desktop card nearby to watch GPU and memory use while your jobs run.
 
 ![Web overview with model count, resource usage and backend status](docs/screenshots/overview.png)
 
-Captured on an RTX Spark N1X with sample files and live hardware readings. This screenshot shows the Chinese interface.
+_Captured on an RTX Spark N1X with sample files and live hardware readings. This screenshot shows the Chinese interface._
 
-Click **English** on the desktop card or choose a language in Settings. In the web dashboard and LoRA Studio, use the language menu at the top right. Each interface remembers its own choice and defaults to Simplified Chinese.
+<a name="setup"></a>
 
-## Quick start
+## AI-assisted setup
 
 ![Download the package, call AI, switch to a local model](docs/quick-install/en.png)
 
-**AI-assisted setup** · Open the extracted folder in Codex and ask it to read `skills/model-desk/SKILL.md`, check this computer offline and recommend a local model and backend. [Copy the English prompt](skills/model-desk/SKILL.md#ai-快速安装) · [Optional installation commands](skills/model-desk/references/quick-install.md)
+### 1. Download and extract Model Desk
 
-To browse existing models, follow the steps below. No AI assistant is required.
+Open **Settings → System → About** and check **System type** for an ARM-based processor. This build targets Windows 11 ARM64. It has not been tested on x64.
+
+Choose **Download portable ZIP** above. Right-click the ZIP, choose **Extract All**, and use a new folder such as `D:\ModelDesk`. Find the folder containing both `Model Desk.exe` and `skills`. Keep everything together.
+
+### 2. Ask your assistant to install and start a model
+
+Use any AI harness that can read and write local files and run commands, such as Codex, Claude Code or OpenCode. Choose **Open Folder** in your app, or right-click inside the extracted folder, select **Open in Terminal** and start your command-line assistant there. Keep your cloud model active for setup.
+
+Paste the following message into the chat. No separate Skill installation is needed. A browser-only chatbot can guide you through manual steps.
+
+```text
+I'm new to Model Desk. Read skills/model-desk/SKILL.md and
+skills/model-desk/references/quick-install.md in this folder.
+Check my OS, GPU, drivers, memory, free space and existing models. Ask what I want to do.
+Recommend one language model and a compatible backend (the program that runs it).
+Show sources, download sizes and destinations. Wait for approval and reuse existing files.
+Start Model Desk, install or connect the backend, add the model and scan the library.
+Configure launch settings, load the model and send it "Hello".
+Show the actual reply, endpoint URL and model ID. If a step fails, explain where it stopped.
+Leave my assistant's settings unchanged for now.
+```
+
+**Check the result.** A library entry confirms that Model Desk found the files. A reply from the local backend confirms inference works. Model weights and full inference environments are separate downloads.
+
+### 3. Switch your assistant from cloud to local
+
+Keep the model running and paste this into the same chat. The endpoint is where your assistant sends requests. The model ID tells the backend which model to use. The dashboard at `http://127.0.0.1:8765` is for management only.
+
+```text
+Check whether this harness supports the local API, model and tool calls.
+If incompatible, explain why and leave settings alone. Otherwise, back up the configuration
+and keep the cloud profile available. Create a local profile with the verified URL and model ID.
+Never send cloud credentials to the local server. Explain how to restore my settings.
+Wait for my approval before switching the default model to local.
+If a restart is needed, explain how to select and test the model afterwards.
+```
+
+Start a new chat, ask “Reply only with OK” and look for a matching request in the local server log. Then ask the assistant to read the first heading of the local `README.md` and check that it actually used a file tool. Switch back to the saved cloud profile if necessary. For offline use, check for automatic cloud fallback too.
+
+<a name="custom"></a>
+
+## Customize Model Desk with the bundled Skill
+
+The [Skill](skills/model-desk/SKILL.md) explains the workspace, settings and verification steps. Ask your assistant to adjust local settings or develop a feature in a separate [source checkout](https://github.com/Hearts-miku/Model-Desk/tree/main). Rebuild and restart after changing embedded UI code. Edits under `data/desktop-runtime/` can be overwritten.
+
+```text
+Read skills/model-desk/SKILL.md. I want the desktop card to show only GPU temperature
+and memory usage. Check existing settings first. If code changes are needed, list the files
+and rollback steps. After approval, edit, test and rebuild in a separate copy.
+Keep my original app, models and configuration intact.
+```
+
+## Manual startup and download verification
+
+Skip AI setup if you only want to browse files and monitor hardware.
 
 1. Download the [v0.10.1 ZIP](https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.1/Model-Desk-0.10.1-windows-arm64.zip) (about 38 MiB). Extract the entire archive into a new writable directory such as `D:\ModelDesk`. GitHub's “Source code” archives require a separate build.
 2. Open **Model Desk.exe**. It unpacks its runtime under `data/` on first launch. Once connected, open the [local web UI](http://127.0.0.1:8765) from the card menu.
@@ -38,6 +106,8 @@ Get-FileHash .\Model-Desk-0.10.1-windows-arm64.zip -Algorithm SHA256
 </details>
 
 ## Model library
+
+Click **English** on the desktop card or choose a language in Settings. In the web dashboard and LoRA Studio, use the language menu at the top right. Each interface remembers its own choice and defaults to Simplified Chinese.
 
 Search by name, path or format. Model Desk groups GGUF shards, indexes Safetensors directories and associates supported ComfyUI models with their encoders and VAEs. Shared files count only once toward total disk usage.
 
