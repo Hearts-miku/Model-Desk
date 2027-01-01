@@ -18,9 +18,9 @@
 
 **A local AI model manager for Windows 11 on Arm.** Organize model files, check shards and configure inference backends in a browser. Keep the desktop card nearby to watch GPU and memory use while your jobs run.
 
-![Web overview with model count, resource usage and backend status](docs/screenshots/overview.png)
+![Web overview with model count, resource usage and backend status](docs/screenshots/overview-en.png)
 
-_Captured on an RTX Spark N1X with sample files and live hardware readings. This screenshot shows the Chinese interface._
+_Captured on an RTX Spark N1X with sample files and live hardware readings._
 
 <a name="setup"></a>
 
@@ -111,7 +111,7 @@ Click **English** on the desktop card or choose a language in Settings. In the w
 
 Search by name, path or format. Model Desk groups GGUF shards, indexes Safetensors directories and associates supported ComfyUI models with their encoders and VAEs. Shared files count only once toward total disk usage.
 
-![Library search, categories and launch settings](docs/screenshots/models.png)
+![Library search, categories and launch settings](docs/screenshots/models-en.png)
 
 | Category | Workspace folder |
 | --- | --- |
@@ -127,7 +127,7 @@ Preserve upstream filenames and directory structure. Scans skip symbolic links a
 
 ## Desktop card and jobs
 
-<img align="right" width="235" src="docs/screenshots/desktop.png" alt="Model Desk desktop card">
+<img align="right" width="235" src="docs/screenshots/desktop-en.png" alt="Model Desk desktop card">
 
 **总览 · Overview** shows GPU temperature, power, dedicated memory, CPU and RAM. Available metrics depend on the hardware and drivers. Adjust opacity, always-on-top mode and refresh rate in 设置 (Settings).
 
