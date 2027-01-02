@@ -24,10 +24,63 @@ def number(raw):
     try: return float(raw.strip())
     except (TypeError, ValueError): return None
 
+class NvmlReader:
+    """Keep one driver session for the lifetime of the monitor thread."""
+    def __init__(self):
+        self.lib = ctypes.CDLL('nvml.dll', winmode=0x800)  # System32 only
+        self.check(self.lib.nvmlInit_v2())
+
+    @staticmethod
+    def check(code):
+        if code:
+            raise RuntimeError(f'NVML error {code}')
+
+    def close(self):
+        self.lib.nvmlShutdown()
+
+    def read(self):
+        lib = self.lib
+        count = ctypes.c_uint()
+        self.check(lib.nvmlDeviceGetCount_v2(ctypes.byref(count)))
+        result = []
+        for index in range(count.value):
+            handle = ctypes.c_void_p()
+            self.check(lib.nvmlDeviceGetHandleByIndex_v2(index, ctypes.byref(handle)))
+            memory = (ctypes.c_ulonglong * 3)()  # total, free, used
+            code = lib.nvmlDeviceGetMemoryInfo(handle, memory)
+            if code == 3:  # NVML_ERROR_NOT_SUPPORTED on the NPU
+                continue
+            self.check(code)
+            name = ctypes.create_string_buffer(256)
+            self.check(lib.nvmlDeviceGetName(handle, name, len(name)))
+
+            def metric(fn, *args):
+                values = (ctypes.c_uint * 2)()  # utilization returns GPU and memory
+                status = fn(handle, *args, values)
+                if status == 3:
+                    return None
+                self.check(status)
+                return values[0]
+
+            power = metric(lib.nvmlDeviceGetPowerUsage)
+            result.append(dict(index=str(index), name=name.value.decode('utf8', 'replace'),
+                               total_bytes=memory[0], free_bytes=memory[1], used_bytes=memory[2],
+                               utilization=metric(lib.nvmlDeviceGetUtilizationRates),
+                               temperature=metric(lib.nvmlDeviceGetTemperature, 0),
+                               power_w=None if power is None else power / 1000,
+                               clock_graphics_mhz=metric(lib.nvmlDeviceGetClockInfo, 0)))
+        if not result:
+            raise RuntimeError('No NVML GPU')
+        return result
+
+
 class Telemetry:
     def __init__(self, root):
         self.root = root
         self.previous = None
+        self.reader = None
+        self.retry_at = 0
+        self.recent = ()
         self.gpu_memory = None
         self.known_uma = False
         self.hardware = {'physical_total_bytes': None, 'cpu': None, 'os': None}
@@ -59,13 +112,7 @@ class Telemetry:
         except Exception as exc:
             sample['errors'].append(str(exc))
         try:
-            query = 'index,name,memory.total,memory.used,memory.free,utilization.gpu,temperature.gpu,power.draw,clocks.current.graphics'
-            output = run(['nvidia-smi.exe', '--query-gpu='+query, '--format=csv,noheader,nounits'])
-            for row in csv.reader(io.StringIO(output)):
-                if len(row) != 9: continue
-                idx, name, total, used, free, util, temp, power, graphics_clock = row
-                if number(total) is None: continue  # NPU does not expose a GPU memory pool.
-                sample['gpus'].append({'index':idx.strip(), 'name':name.strip(), 'total_bytes':number(total)*1024**2, 'used_bytes':number(used)*1024**2 if number(used) is not None else None, 'free_bytes':number(free)*1024**2 if number(free) is not None else None, 'utilization':number(util), 'temperature':number(temp), 'power_w':number(power), 'clock_graphics_mhz':number(graphics_clock)})
+            sample['gpus'] = self.read_gpus()
         except Exception as exc:
             sample['errors'].append('GPU: '+str(exc))
         if len(sample['gpus']) == 1:
@@ -92,5 +139,31 @@ class Telemetry:
             sample['disk'] = dict(zip(('total_bytes','used_bytes','free_bytes'),disk))
         except OSError as exc:
             sample['errors'].append(str(exc))
+        gpu = next(iter(sample['gpus']), {})
+        point = dict(ts=sample['ts'], cpu=sample.get('cpu_percent'),
+                     used=gpu.get('used_bytes'), total=gpu.get('total_bytes'),
+                     utilization=gpu.get('utilization'), power=gpu.get('power_w'))
+        self.recent = (*self.recent[-59:], point)
         self.sample = sample
         return sample
+
+    def read_gpus(self):
+        if time.monotonic() >= self.retry_at:
+            try:
+                if self.reader is None:
+                    self.reader = NvmlReader()
+                return self.reader.read()
+            except (OSError, AttributeError, RuntimeError):
+                if self.reader is not None:
+                    self.reader.close()
+                    self.reader = None
+                self.retry_at = time.monotonic() + 60
+        gpus = []
+        query = 'index,name,memory.total,memory.used,memory.free,utilization.gpu,temperature.gpu,power.draw,clocks.current.graphics'
+        output = run(['nvidia-smi.exe', '--query-gpu='+query, '--format=csv,noheader,nounits'])
+        for row in csv.reader(io.StringIO(output)):
+            if len(row) != 9: continue
+            idx, name, total, used, free, util, temp, power, graphics_clock = row
+            if number(total) is None: continue  # NPU does not expose a GPU memory pool.
+            gpus.append({'index':idx.strip(), 'name':name.strip(), 'total_bytes':number(total)*1024**2, 'used_bytes':number(used)*1024**2 if number(used) is not None else None, 'free_bytes':number(free)*1024**2 if number(free) is not None else None, 'utilization':number(util), 'temperature':number(temp), 'power_w':number(power), 'clock_graphics_mhz':number(graphics_clock)})
+        return gpus

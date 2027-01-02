@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.1/Model-Desk-0.10.1-windows-arm64.zip"><strong>Download portable ZIP · 38 MiB</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.2-preview.1/Model-Desk-Standard-preview-arm64.zip"><strong>Download Standard Preview · llama.cpp · 515 MiB</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.1/Model-Desk-0.10.1-windows-arm64.zip"><strong>Lite · stable · 38 MiB</strong></a> &nbsp; · &nbsp;
   <a href="#setup">AI-assisted setup</a> &nbsp; · &nbsp;
   <a href="#custom">Customize</a> &nbsp; · &nbsp;
   <a href="https://github.com/Hearts-miku/Model-Desk/releases">Releases</a> &nbsp; · &nbsp;
@@ -22,6 +23,10 @@
 
 _Captured on an RTX Spark N1X with sample files and live hardware readings._
 
+**Standard Preview** includes llama.cpp for one local GGUF text model at a time. Extract to a new folder. Skip Xinference installation for GGUF. Use `http://127.0.0.1:18083/v1` and copy the key from launch settings after startup. [Guide](docs/native-preview.md)
+
+`SHA-256 796b2aa0952164d8503daeded5b140313c1d43dce5ba95364fae7ca92c3de48b`
+
 <a name="setup"></a>
 
 ## AI-assisted setup
@@ -32,7 +37,7 @@ _Captured on an RTX Spark N1X with sample files and live hardware readings._
 
 Open **Settings → System → About** and check **System type** for an ARM-based processor. This build targets Windows 11 ARM64. It has not been tested on x64.
 
-Choose **Download portable ZIP** above. Right-click the ZIP, choose **Extract All**, and use a new folder such as `D:\ModelDesk`. Find the folder containing both `Model Desk.exe` and `skills`. Keep everything together.
+Choose **Download Standard Preview** above. Right-click the ZIP, choose **Extract All**, and use a new folder such as `D:\ModelDesk`. Find the folder containing both `Model Desk.exe` and `skills`. Keep everything together.
 
 ### 2. Ask your assistant to install and start a model
 
@@ -95,7 +100,7 @@ The ZIP includes ARM64 Python, the desktop and web interfaces, LoRA Studio UI an
 > Supply your own weights, inference engines, GPU drivers and training dependencies. Indexing checks files. Loading also depends on the engine, model format and available memory.
 
 <details>
-<summary>Verify the download · SHA-256</summary>
+<summary>Verify Lite · SHA-256</summary>
 
 ```powershell
 Get-FileHash .\Model-Desk-0.10.1-windows-arm64.zip -Algorithm SHA256

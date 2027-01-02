@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.1/Model-Desk-0.10.1-windows-arm64.zip"><strong>下载便携版 · 38 MiB</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.2-preview.1/Model-Desk-Standard-preview-arm64.zip"><strong>下载标准预览版 · llama.cpp · 515 MiB</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/Hearts-miku/Model-Desk/releases/download/v0.10.1/Model-Desk-0.10.1-windows-arm64.zip"><strong>轻量稳定版 · 38 MiB</strong></a> &nbsp; · &nbsp;
   <a href="#setup">让 AI 协助安装</a> &nbsp; · &nbsp;
   <a href="#custom">定制开发</a> &nbsp; · &nbsp;
   <a href="https://github.com/Hearts-miku/Model-Desk/releases">发行说明</a> &nbsp; · &nbsp;
@@ -22,6 +23,10 @@
 
 _截图来自 RTX Spark N1X 上运行的便携版。模型列表使用演示文件，资源读数来自实际设备。_
 
+**标准预览版** 内置 llama.cpp，一次可启动一个 GGUF 文本模型。请解压到新目录，使用 GGUF 无需安装 Xinference。启动后从模型启动配置复制密钥，接口为 `http://127.0.0.1:18083/v1`。[操作指南](docs/native-preview.md)
+
+`SHA-256 796b2aa0952164d8503daeded5b140313c1d43dce5ba95364fae7ca92c3de48b`
+
 <a name="setup"></a>
 
 ## 让 AI 协助安装
@@ -32,7 +37,7 @@ _截图来自 RTX Spark N1X 上运行的便携版。模型列表使用演示文�
 
 先打开 Windows 的 **设置 → 系统 → 系统信息**，在“系统类型”中确认处理器为 ARM64。当前便携版面向 Windows 11 ARM64，尚未验证 x64。
 
-点击上方 **下载便携版**，右键 ZIP 选择 **全部解压**，放到新文件夹，例如 `D:\ModelDesk`。打开文件夹，找到同时包含 `Model Desk.exe` 和 `skills` 的那一层。请保留整个目录，后续操作都从这里开始。
+点击上方 **下载标准预览版**，右键 ZIP 选择 **全部解压**，放到新文件夹，例如 `D:\ModelDesk`。打开文件夹，找到同时包含 `Model Desk.exe` 和 `skills` 的那一层。请保留整个目录，后续操作都从这里开始。
 
 ### 2. 让 AI 安装、添加并启动模型
 
@@ -92,7 +97,7 @@ skills/model-desk/references/quick-install.md，带我完成安装。
 > 模型权重、推理后端、GPU 驱动和训练依赖需另行准备。扫描成功只表示文件已被识别，实际加载取决于后端、模型格式和可用内存。
 
 <details>
-<summary>校验下载文件 · SHA-256</summary>
+<summary>轻量稳定版校验 · SHA-256</summary>
 
 ```powershell
 Get-FileHash .\Model-Desk-0.10.1-windows-arm64.zip -Algorithm SHA256

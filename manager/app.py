@@ -23,11 +23,13 @@ from urllib.parse import urlsplit
 from core import Store, atomic_json, hash_model, read_json, scan
 from model_roots import InvalidModelPath, active_roots, model_path, validate_roots
 from telemetry import Telemetry
+from llama_monitor import LlamaMonitor
 from gpu_memory import memory_budget, check_load_budget, check_commit_budget
 from model_budget import estimate_model
 from ngram_placement import gpu_placement_warning
 import adapters
 import llamacpp_backend
+import native_server
 from vllm_backend import Vllm, selected as uses_vllm, ENDPOINT as VLLM_ENDPOINT
 from services import Services, PORTS
 from model_suites import inventory_summary
@@ -50,6 +52,7 @@ DEFAULT = {
 class App:
     def __init__(self, root):
         self.root = root.resolve()
+        self.native = native_server.NativeServer(self.root)
         self.config_path = self.root/'configs'/'manager.json'
         self.config = read_json(self.config_path, deepcopy(DEFAULT))
         for profile in self.config['profiles'].values():
@@ -65,12 +68,16 @@ class App:
             self.config['refresh_seconds'] = DEFAULT['refresh_seconds']
         self.config['backends'].setdefault('vllm', deepcopy(DEFAULT['backends']['vllm']))
         self.config['backends']['vllm']['endpoint'] = VLLM_ENDPOINT
-        if not self.config_path.exists(): atomic_json(self.config_path, self.config)
+        if not self.config_path.exists():
+            if self.native.enabled:
+                self.config['backends']['xinference']['enabled'] = False
+            atomic_json(self.config_path, self.config)
         self.lock = threading.RLock()
         self.sample_schedule = threading.Condition(self.lock)
         self.token = secrets.token_urlsafe(32)
         self.delete_previews = {}
         self.stop = threading.Event()
+        self.llama_monitor = LlamaMonitor(self.root, self.stop, lambda: self.backends.copy())
         self.store = Store(self.root/'data'/'manager.sqlite3')
         self.telemetry = Telemetry(self.root)
         self.backends = {k:{'online':False, 'message':'等待连接检查', 'checked_at':None} for k in DEFAULT['backends']}
@@ -79,7 +86,7 @@ class App:
         self.vllm = Vllm(self.root)
 
     def start(self):
-        for fn in (self.monitor_loop, self.backend_loop, self.worker_loop):
+        for fn in (self.monitor_loop, self.backend_loop, self.worker_loop, self.llama_monitor.run):
             t = threading.Thread(target=fn, daemon=True, name=fn.__name__)
             self.threads.append(t)
             t.start()
@@ -166,9 +173,20 @@ class App:
                 profile['estimated_gpu_gib'] = model['memory_estimate']['gpu_gib']
                 profile['memory_estimate'] = model['memory_estimate']
             model['directory_category'] = directory_category(model)
-            model['runtime'] = runtime_status(model, backends, cfg['profiles'], jobs)
-        return {'version':'0.10.1', 'root':str(self.root), 'token':self.token,
-                'hardware':self.telemetry.hardware, 'telemetry':self.telemetry.sample,
+            direct = self.native.enabled and model.get('format') == 'GGUF' and model.get('type') == 'llm'
+            view = backends
+            if direct:
+                process = self.native.current()
+                live = [{'id':process.model_uid}] if process else []
+                view = dict(backends, xinference={'online':True, 'models':live})
+                model['native_endpoint'] = native_server.ENDPOINT
+            model['runtime'] = runtime_status(model, view, cfg['profiles'], jobs)
+            if direct:
+                model['runtime']['backend'] = 'native'
+                if process:
+                    model['runtime']['can_start'] = False
+        return {'native_gguf':self.native.enabled, 'version':'0.10.1', 'root':str(self.root), 'token':self.token,
+                'recent_telemetry':self.telemetry.recent, 'hardware':self.telemetry.hardware, 'telemetry':self.telemetry.sample,
                 'memory_budget':memory_budget(self.telemetry.sample, cfg['reserve_system_gib']),
                 'backends':backends, 'settings':cfg, 'models':models, 'inventory':inventory_summary(models),
                 'launch_schema':LAUNCH_SCHEMA, 'model_categories':catalogue_categories(models), 'jobs':jobs, 'now':time.time()}
@@ -206,6 +224,9 @@ class App:
                 for model in self.store.models():
                     if model.get('model_root') in removed:
                         status = runtime_status(model, self.backends, cfg['profiles'], [])
+                        native = self.native.current()
+                        if native and cfg['profiles'].get(model['id'],{}).get('uid') == native.model_uid:
+                            raise ValueError('请先停止原生 llama.cpp 模型')
                         if status['can_stop'] or model['id'] in busy:
                             raise ValueError('目录中的模型正在使用，请先停止模型并等待相关任务完成')
             atomic_json(self.config_path,cfg)
@@ -257,6 +278,9 @@ class App:
             cfg = deepcopy(self.config)
             old_profile = cfg['profiles'].get(mid,{})
             old_uid = old_profile.get('uid')
+            native = self.native.current()
+            if native and native.model_uid in (uid, old_uid):
+                raise ValueError('请先停止原生 llama.cpp 模型再修改配置')
             if old_uid and (old_uid != uid or uses_vllm(old_profile) != uses_vllm(profile)):
                 # Refresh live ownership before a change, including just after desktop restart.
                 for name in ('xinference','vllm'):
@@ -342,6 +366,9 @@ class App:
             active = db.execute("SELECT 1 FROM jobs WHERE state IN ('queued','waiting','running') LIMIT 1").fetchone()
         if active:
             raise ValueError('工作台有未完成任务，请等待完成或取消排队后再删除')
+        native = self.native.current()
+        if native and self.config['profiles'].get(model['id'],{}).get('uid') == native.model_uid:
+            raise ValueError('请先停止原生 llama.cpp 模型')
         assert_stopped(self, model)
 
     def preview_delete(self, mid):
@@ -485,10 +512,11 @@ class App:
             results = {k:self.check_backend(k,v) for k,v in cfg['backends'].items()}
             with self.lock: self.backends = results
             return results
+        direct = kind == 'load' and self.native.selected(cfg['profiles'].get(p.get('model_id'), {}))
         backend = cfg['backends']['xinference']
-        if not backend['enabled']: raise ValueError('Xinference 连接已停用')
+        if not direct and not backend['enabled']: raise ValueError('Xinference 连接已停用')
         endpoint = backend['endpoint']
-        api_key = self.backend_key('xinference',endpoint)
+        api_key = None if direct else self.backend_key('xinference',endpoint)
         if kind == 'unload':
             result = adapters.unload(endpoint,p['uid'],api_key=self.management_key(endpoint))
             status = adapters.probe('xinference',endpoint,api_key=api_key)
@@ -508,7 +536,7 @@ class App:
                 stat = fp.stat()
                 if (stat.st_size,stat.st_mtime_ns)!=(f['bytes'],f['mtime_ns']): raise ValueError('模型仍在下载或文件已变化，请重新扫描')
             report(f"已核对 {len(m['files'])} 个文件的大小和修改时间，正在检查模型 UID")
-            live = adapters.probe('xinference',endpoint,api_key=api_key)
+            live = {'models':[]} if direct else adapters.probe('xinference',endpoint,api_key=api_key)
             if any(item.get('id')==profile['uid'] for item in live['models']):
                 raise ValueError('该 UID 已在后端运行；请先卸载或核对配置')
             report('UID 可用，正在核对内存预算')
@@ -538,6 +566,9 @@ class App:
             if not self.store.begin_load(job['id']):
                 return None
             report('加载预算已通过，正在向后端提交请求')
+            if direct:
+                report('启动独立 llama-server · 127.0.0.1:18083')
+                return self.native.start(profile, path, system_reserve)
             if llama:
                 result = llamacpp_backend.launch(self.root, endpoint, profile, path,
                                                 self.management_key(endpoint), report,
@@ -561,6 +592,10 @@ class App:
             self.store.record_step(job['id'], label)
         stopping = job['kind'] == 'model_stop'
         profile = cfg['profiles'].get(m['id'],{})
+        if self.native.selected(profile):
+            if stopping:
+                return self.native.stop(profile['uid'])
+            return self.execute(dict(job, kind='load'))
         if uses_vllm(profile):
             if not cfg['backends']['vllm']['enabled']: raise ValueError('vLLM 连接已停用')
             try:
@@ -685,6 +720,7 @@ class Handler(BaseHTTPRequestHandler):
             self.local_request()
             path = urlsplit(self.path).path
             if path == '/api/state': return self.send(200,self.app.snapshot())
+            if path == '/api/llm/metrics': return self.send(200,self.app.llama_monitor.snapshot)
             if path == '/api/history': return self.send(200,self.app.store.history())
             if path == '/api/health': return self.send(200,{'ok':True,'version':'0.10.1'})
             if path == '/api/export':
@@ -762,6 +798,12 @@ class Handler(BaseHTTPRequestHandler):
             elif path == '/api/profile': self.app.save_profile(data['model_id'],data)
             elif path == '/api/profile/engine': self.app.switch_engine(data['model_id'],data['engine'])
             elif path == '/api/profile/api-key':
+                profile = self.app.config['profiles'].get(data.get('model_id'), {})
+                if self.app.native.selected(profile):
+                    process = self.app.native.current()
+                    if not process or process.model_uid != profile['uid']:
+                        raise ValueError('请先启动该 GGUF 模型')
+                    return self.send(200, dict(endpoint=native_server.ENDPOINT, api_key=process._native_key))
                 endpoint = self.app.config['backends']['xinference']['endpoint']
                 key = self.app.backend_key('xinference', endpoint)
                 return self.send(200, {'endpoint': endpoint, 'api_key': key or ''})

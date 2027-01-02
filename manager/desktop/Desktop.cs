@@ -164,6 +164,8 @@ namespace ModelDesk {
    menu.Items.Add(new Forms.ToolStripSeparator());
    menu.Items.Add("退出 Model Desk",null,async(s,e)=>await Quit());tray.ContextMenuStrip=menu;
    RestoreWindow();InitializeLanguage();ApplyTransparency();SelectPage("overview");
+   Control<Expander>("TokenStats").Expanded+=(s,e)=>SaveWindow();
+   Control<Expander>("TokenStats").Collapsed+=(s,e)=>SaveWindow();
    appearanceSaveTimer.Tick+=(s,e)=>{appearanceSaveTimer.Stop();SaveWindow();};
    Control<Slider>("TransparencySlider").ValueChanged+=(s,e)=>{ApplyTransparency();appearanceSaveTimer.Stop();appearanceSaveTimer.Start();};
    Control<Button>("ResetTransparencyButton").Click+=(s,e)=>Control<Slider>("TransparencySlider").Value=0;
@@ -171,7 +173,7 @@ namespace ModelDesk {
     Control<Canvas>(name).SizeChanged+=(s,e)=>DrawHistory();
     Control<Canvas>(name).MouseMove+=ShowHistoryValue;
    }
-   timer.Tick+=async(s,e)=>await Poll();
+   timer.Tick+=async(s,e)=>await Task.WhenAll(Poll(),PollLlama());
    Window.Loaded+=async(s,e)=>{await StartBackend();timer.Start();};
   }
 
@@ -197,12 +199,13 @@ namespace ModelDesk {
     var c=json.DeserializeObject(File.ReadAllText(path,Encoding.UTF8));english=Str(Get(c,"language"))=="en";var x=Num(Get(c,"left"));var y=Num(Get(c,"top"));
     if(x.HasValue)Window.Left=Math.Max(area.Left,Math.Min(area.Right-Window.Width,x.Value));
     if(y.HasValue)Window.Top=Math.Max(area.Top,Math.Min(area.Bottom-Window.Height,y.Value));
+    Control<Expander>("TokenStats").IsExpanded=!Bool(Get(c,"tokensCollapsed"));
     if(Bool(Get(c,"topmost"))){Window.Topmost=true;Control<Button>("PinButton").Content="◆";}
     var opacity=Num(Get(c,"opacity"));if(opacity.HasValue)Control<Slider>("TransparencySlider").Value=Math.Round((1-Math.Max(.3,Math.Min(1,opacity.Value)))*100);
    } catch(Exception e){Log(e.Message);}
   }
   void ApplyTransparency() { double value=Control<Slider>("TransparencySlider").Value;Window.Opacity=1-value/100;Control<TextBlock>("TransparencyValue").Text=value.ToString("0",CultureInfo.InvariantCulture)+"%"; }
-  void SaveWindow() { try {File.WriteAllText(Path.Combine(root,"configs","desktop.json"),json.Serialize(new{left=Window.Left,top=Window.Top,topmost=Window.Topmost,opacity=Window.Opacity,language=english?"en":"zh-CN"}),Encoding.UTF8);}catch(Exception e){Log(e.Message);} }
+  void SaveWindow() { try {File.WriteAllText(Path.Combine(root,"configs","desktop.json"),json.Serialize(new{left=Window.Left,top=Window.Top,topmost=Window.Topmost,opacity=Window.Opacity,language=english?"en":"zh-CN",tokensCollapsed=!Control<Expander>("TokenStats").IsExpanded}),Encoding.UTF8);}catch(Exception e){Log(e.Message);} }
   void Log(string text) {try{File.AppendAllText(Path.Combine(root,"data","desktop.log"),DateTime.Now.ToString("s")+" "+text+Environment.NewLine,Encoding.UTF8);}catch{} }
   public void Report(Exception e) {Log(e.ToString());Notify(e.Message);}
   void Notify(string text) {toast=text;toastUntil=DateTime.Now.AddSeconds(8);Control<TextBlock>("FooterText").Text=text;Control<TextBlock>("FooterText").ToolTip=text;}
@@ -260,6 +263,62 @@ namespace ModelDesk {
    }
    File.WriteAllText(marker,PayloadInfo.Version,Encoding.UTF8);return dest;
   }
+  bool readingLlama;
+  async Task PollLlama() {
+   if(readingLlama||quitting||!Control<ScrollViewer>("OverviewPanel").IsVisible)return;
+   readingLlama=true;
+   var card=Control<Border>("LlamaCard");
+   try {
+    var data=await Api("/api/llm/metrics");
+    var panel=Control<StackPanel>("LlamaRows");
+    var rows=Items(Get(data,"rows")).OrderBy(r=>Str(Get(r,"model"))).ToArray();
+    var stats=Control<Expander>("TokenStats");
+    stats.Header=T("Token 统计")+"  ·  "+rows.Length;
+    card.Visibility=rows.Length>0?Visibility.Visible:Visibility.Collapsed;
+    if(!stats.IsExpanded)return;
+    // Keep controls alive across request and slot changes.
+    while(panel.Children.Count>rows.Length)panel.Children.RemoveAt(panel.Children.Count-1);
+    for(int i=0;i<rows.Length;i++) {
+     var row=rows[i];
+     if(i==panel.Children.Count) {
+      var block=new StackPanel {Margin=new Thickness(0,i==0?0:8,0,0)};
+      block.Children.Add(new TextBlock {TextTrimming=TextTrimming.CharacterEllipsis});
+      var newLegend=new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(0,2,0,0)};
+      newLegend.Children.Add(new TextBlock {Foreground=Brushes.MediumAquamarine,FontWeight=FontWeights.SemiBold});
+      newLegend.Children.Add(new TextBlock {Foreground=Brushes.SandyBrown,FontWeight=FontWeights.SemiBold,Margin=new Thickness(16,0,0,0)});
+      block.Children.Add(newLegend);
+      var canvas=new Canvas {Width=300,Height=42,Background=new SolidColorBrush(Color.FromArgb(28,114,207,188))};
+      canvas.Children.Add(new System.Windows.Shapes.Polyline {Stroke=Brushes.MediumAquamarine,StrokeThickness=1.7});
+      canvas.Children.Add(new System.Windows.Shapes.Polyline {Stroke=Brushes.SandyBrown,StrokeThickness=1.7});
+      block.Children.Add(new Viewbox {Child=canvas,Height=52,Stretch=Stretch.Fill,Margin=new Thickness(0,4,0,0)});
+      panel.Children.Add(block);
+     }
+     var item=(StackPanel)panel.Children[i];
+     var title=(TextBlock)item.Children[0];
+     var legend=(StackPanel)item.Children[1];
+     var graph=(Viewbox)item.Children[2];
+     string uid=Str(Get(row,"model")),label=Str(Get(row,"label"));
+     item.ToolTip=uid+" · "+Str(Get(row,"engine"));
+     title.Text=rows.Count(r=>Str(Get(r,"label"))==label)>1?label+" · "+uid:label;
+     graph.Visibility=legend.Visibility=Str(Get(row,"engine"))=="llama.cpp"?Visibility.Visible:Visibility.Collapsed;
+     var tips=new List<string>();
+     for(int k=0;k<2;k++) {
+      var line=(System.Windows.Shapes.Polyline)((Canvas)graph.Child).Children[k];
+      string name=k==0?T("生成"):"Prefill";
+      var rate=Num(Get(row,k==0?"speed":"prefill"));
+      ((TextBlock)legend.Children[k]).Text=name+" "+(rate.HasValue?rate.Value.ToString("F1"):"—")+" tok/s";
+      var values=Items(Get(row,k==0?"curve":"prefill_curve")).Select(v=>Num(v)??0).ToArray();
+      var peak=values.DefaultIfEmpty(0).Max();
+      tips.Add(name+" "+peak.ToString("F1")+" tok/s");
+      var points=new PointCollection();
+      for(int j=0;j<values.Length;j++)points.Add(new Point((60-values.Length+j)*5,40-38*values[j]/Math.Max(1,peak)));
+      line.Points=points;
+     }
+     graph.ToolTip=T("独立缩放 · 60 秒峰值")+"\n"+string.Join(" · ",tips);
+    }
+   }catch(Exception){card.Visibility=Visibility.Collapsed;}
+   finally{readingLlama=false;}
+  }
   async Task Poll() {
    if(polling||quitting)return;polling=true;
    try {
@@ -285,10 +344,21 @@ namespace ModelDesk {
     var errors=Items(Get(telemetry,"errors"));
     string status=errors.Length>0?T("采样提示：")+Message(Str(errors[0])):online+T(" 个后端在线 · ")+pending+T(" 个活动任务");
     Control<TextBlock>("FooterText").Text=DateTime.Now<toastUntil?toast:status;Control<TextBlock>("FooterText").ToolTip=Control<TextBlock>("FooterText").Text;
-    double? used=Num(Get(gpu,"used_bytes")),total=Num(Get(gpu,"total_bytes"));
-    if(timestamp.HasValue && timestamp.Value>0 && (points.Count==0 || timestamp.Value>points[points.Count-1].Item1)) {
-     points.Add(Tuple.Create(timestamp.Value,fresh&&used.HasValue&&total.HasValue&&total>0?used/total*100:null,fresh?Num(Get(telemetry,"cpu_percent")):null,fresh?Num(Get(gpu,"utilization")):null,fresh?Num(Get(gpu,"power_w")):null));
-     if(points.Count>60)points.RemoveAt(0);
+    var recent=Items(Get(state,"recent_telemetry"));
+    if(recent.Length>0) {
+     points.Clear();
+     foreach(var row in recent) {
+      var ts=Num(Get(row,"ts"));
+      if(!ts.HasValue)continue;
+      var used=Num(Get(row,"used"));var total=Num(Get(row,"total"));
+      points.Add(Tuple.Create(ts.Value,total>0?used/total*100:null,Num(Get(row,"cpu")),Num(Get(row,"utilization")),Num(Get(row,"power"))));
+     }
+    } else {
+     double? used=Num(Get(gpu,"used_bytes")),total=Num(Get(gpu,"total_bytes"));
+     if(timestamp.HasValue && timestamp.Value>0 && (points.Count==0 || timestamp.Value>points[points.Count-1].Item1)) {
+      points.Add(Tuple.Create(timestamp.Value,fresh&&used.HasValue&&total.HasValue&&total>0?used/total*100:null,fresh?Num(Get(telemetry,"cpu_percent")):null,fresh?Num(Get(gpu,"utilization")):null,fresh?Num(Get(gpu,"power_w")):null));
+      if(points.Count>60)points.RemoveAt(0);
+     }
     }
     DrawHistory();
     if(active=="models")RenderModels();else if(active=="backends")RenderBackends();else if(active=="jobs")RenderJobs();else if(active=="settings"&&!settingsDirty)FillSettings();
@@ -400,7 +470,7 @@ namespace ModelDesk {
     }
     else {var controls=new WrapPanel();var start=Button(Bool(Get(runtime,"needs_profile"))?T("配置启动"):T("启动模型"),async()=>{if(Bool(Get(runtime,"needs_profile")))ModelDialog(m);else await Job("model_start",new{model_id=id});});start.IsEnabled=Bool(Get(runtime,"can_start"));System.Windows.Automation.AutomationProperties.SetAutomationId(start,"model-start-"+id);controls.Children.Add(start);
     var stop=Button(T("停止模型"),async()=>await Job("model_stop",new{model_id=id}));stop.IsEnabled=Bool(Get(runtime,"can_stop"));System.Windows.Automation.AutomationProperties.SetAutomationId(stop,"model-stop-"+id);controls.Children.Add(stop);block.Children.Add(controls);}
-    if(suite){var expander=new Expander {Header=T("包含 ")+components.Length+T(" 个组件 · 展开查看"),Foreground=muted,Margin=new Thickness(0,5,0,7),IsExpanded=expandedModels.Contains(id),Content=ComponentPanel(m)};System.Windows.Automation.AutomationProperties.SetAutomationId(expander,"components-"+id);expander.Expanded+=(s,e)=>expandedModels.Add(id);expander.Collapsed+=(s,e)=>expandedModels.Remove(id);block.Children.Add(expander);if(!voice)block.Children.Add(Button(T("打开 ComfyUI"),OpenComfy));}
+    if(suite){var expander=new Expander {Header=T("包含 ")+components.Length+T(" 个组件 · 展开查看"),Foreground=muted,Margin=new Thickness(0,5,0,7),IsExpanded=expandedModels.Contains(id),Content=ComponentPanel(m)};System.Windows.Automation.AutomationProperties.SetAutomationId(expander,"components-"+id);expander.Expanded+=(s,e)=>expandedModels.Add(id);expander.Collapsed+=(s,e)=>expandedModels.Remove(id);block.Children.Add(expander);}
     if(!suite||Get(m,"model_root")!=null)block.Children.Add(Text(Str(Get(m,"path")),10,muted));
     block.Children.Add(Button(suite?T("套件详情"):new[]{"llm","vision"}.Contains(Str(Get(m,"type")))?T("启动参数"):T("管理模型"),()=>ModelDialog(m)));
     if(Get(m,"model_root")==null){var delete=Button(T("删除模型"),()=>DeleteModelDialog(m));System.Windows.Automation.AutomationProperties.SetAutomationId(delete,"model-delete-"+id);block.Children.Add(delete);}
@@ -585,7 +655,7 @@ namespace ModelDesk {
    body.Children.Add(Text(Str(Get(model,"name")),18));body.Children.Add(Text(Path.Combine(root,Str(Get(model,"path"))),11,muted));
    var info=new WrapPanel();info.Children.Add(Button(T("计算 SHA-256"),async()=>await Job("hash",new{model_id=id})));info.Children.Add(Button(T("文件信息"),()=>DetailDialog(T("模型文件"),json.Serialize(model))));body.Children.Add(info);
    if(Str(Get(model,"backend"))=="qwen_tts_gui"){body.Children.Add(ComponentPanel(model));body.Children.Add(VoiceButton(model));Dialog(T("模型套件"),new ScrollViewer {Content=body},600,650).ShowDialog();return;}
-   if(Str(Get(model,"backend"))=="comfyui"){body.Children.Add(ComponentPanel(model));body.Children.Add(Text(T("在 ComfyUI 工作流中选择组件。已索引仅表示文件存在，推理未验证。"),11,muted));body.Children.Add(Button(T("打开 ComfyUI"),OpenComfy));Dialog(T("模型套件"),new ScrollViewer {Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},600,650).ShowDialog();return;}
+   if(Str(Get(model,"backend"))=="comfyui"){body.Children.Add(ComponentPanel(model));body.Children.Add(Text(T("在 ComfyUI 工作流中选择组件。已索引仅表示文件存在，推理未验证。"),11,muted));Dialog(T("模型套件"),new ScrollViewer {Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},600,650).ShowDialog();return;}
    body.Children.Add(Text(T("Xinference 本地启动配置"),14));body.Children.Add(Text(T("模型 UID"),11,muted));
    var uid=new TextBox {Text=profile==null?"local-"+id.Substring(0,8):Str(Get(profile,"uid")),Margin=new Thickness(0,0,0,12)};body.Children.Add(uid);
    body.Children.Add(Text(T("GPU 预算（GiB，只读，保存时重算）"),11,muted));var budget=new TextBox {IsReadOnly=true,Text=profile==null?Math.Ceiling((Num(Get(model,"bytes"))??0)/1073741824d*1.2+4).ToString(CultureInfo.InvariantCulture):Str(Get(profile,"estimated_gpu_gib")),Margin=new Thickness(0,0,0,12)};body.Children.Add(budget);

@@ -27,9 +27,21 @@ def group_comfy_suites(models, external_root=None):
         is_ltx = p.name == 'ltx-2.5-22b-distilled-transformer-bf16.safetensors'
         video_dirs = [Path('shared/video')] if external_root is None else [external_root/'video', external_root/'shared/video']
         is_wan_animate = p.parent.parent in video_dirs and p.name == 'Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors'
-        if is_ltx or is_wan_animate or p.name in seedvr_variants:
+        is_scail = p.parent.parent in video_dirs and p.name == 'wan2.1_14B_SCAIL_2_int8_convrot.safetensors'
+        if is_scail or is_ltx or is_wan_animate or p.name in seedvr_variants:
             base = p.parent.parent
-            if is_wan_animate:
+            if is_scail:
+                name, quant, version = 'Wan2.1 SCAIL-2 14B', 'INT8', '2'
+                repo = None
+                dependencies = [
+                    (path, '动作迁移主模型'),
+                    (str(base/'text_encoders'/'umt5_xxl_fp8_e4m3fn_scaled.safetensors'), '文本编码器'),
+                    (str(base.parent/'image'/'vae'/'Wan2_1_VAE_bf16.safetensors'), '视频 VAE'),
+                ]
+                dpo = str(base/'loras'/'wan2.1_SCAIL_2_DPO_lora_bf16.safetensors')
+                if dpo in lookup:
+                    dependencies.append((dpo, '可选 · DPO LoRA'))
+            elif is_wan_animate:
                 name, quant, version = 'Wan2.2-Animate-14B', 'FP8 E4M3FN Scaled', '2.2'
                 repo = 'Wan-AI/Wan2.2-Animate-14B'
                 # Required by the four-step Move workflow with raw video input.
@@ -70,7 +82,7 @@ def group_comfy_suites(models, external_root=None):
             suites.append({
                 'id': hashlib.sha256(('comfy-suite:'+path).lower().encode()).hexdigest()[:20],
                 'name': name, 'path': str(base), 'type': 'video', 'format': 'ComfyUI',
-                'quantization': quant, 'source': 'https://huggingface.co/' + repo,
+                'quantization': quant, 'source': 'https://huggingface.co/' + repo if repo else '',
                 'version': version, 'backend': 'comfyui', 'asset_kind': 'suite',
                 'components': components, 'bytes': sum(f['bytes'] for f in files), 'files': files,
                 'signature': hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest(),
@@ -108,7 +120,33 @@ def group_comfy_suites(models, external_root=None):
             'complete': all(not c['missing'] for c in components), 'missing': False,
             'scanned_at': next(m['scanned_at'] for m in models if main in m['files']),
         })
-    return suites + [m for m in models if not any(f['path'] in consumed for f in m['files'])]
+    roots = [Path('shared')] if external_root is None else [external_root, external_root/'shared']
+    for model in models:
+        if any(f['path'] in consumed for f in model['files']):
+            continue
+        suites.append(model)
+        if not model['files'] or model['format'] == 'Diffusers':
+            continue
+        first = Path(model['files'][0]['path'])
+        for root in roots:
+            if not first.is_relative_to(root):
+                continue
+            parts = first.relative_to(root).parts
+            if len(parts) < 3 or parts[0] not in ('image', 'video'):
+                continue
+            folder = parts[1]
+            if folder not in COMPONENT_DIRS | {'frame_interpolation', 'embeddings'}:
+                continue
+            role = {'frame_interpolation': '视频插帧', 'checkpoints': 'Checkpoint',
+                    'loras': 'LoRA', 'vae': 'VAE', 'diffusion_models': '主模型'}.get(folder, ROLES.get(folder, folder))
+            if first.name == 'sam3.1_multiplex_fp16.safetensors':
+                model.update(name='SAM 3.1 Multiplex', quantization='FP16')
+                role = '图像分割'
+            model.update(type=parts[0], backend='comfyui', format='ComfyUI', asset_kind='standalone',
+                         components=[dict(role=role, name=Path(f['path']).name, path=f['path'],
+                                          bytes=f['bytes'], missing=False) for f in model['files']])
+            break
+    return suites
 
 
 def inventory_summary(models):

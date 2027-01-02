@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[4]
 model_path_checked = runpy.run_path(str(ROOT/'manager/model_roots.py'))['model_path']
 normalize_ngram_placement = runpy.run_path(str(ROOT/'manager/launch_config.py'))['normalize_ngram_placement']
 WORKER_CONFIG = ROOT / 'configs/llamacpp-worker.json'
-EXE = ROOT / json.loads(WORKER_CONFIG.read_text(encoding='utf-8-sig'))['server_executable']
+EXE = globals().get("DIRECT_EXE") or ROOT / json.loads(WORKER_CONFIG.read_text(encoding='utf-8-sig'))['server_executable']
 GIB = 1024**3
 
 
@@ -163,9 +163,18 @@ def load(self):
                for value, minimum in ((physical_gib, 8), (commit_gib, 16))):
         raise ValueError('Invalid llama.cpp loading memory thresholds')
     with socket.socket() as sock:
-        sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
+        sock.bind(('127.0.0.1',getattr(self,'direct_port',0)));port=sock.getsockname()[1]
     self._native_url=f'http://127.0.0.1:{port}'
     self._native_key=secrets.token_hex(32)
+    if hasattr(self, 'direct_port'):
+        key = ROOT/'configs/private/native-server.key'
+        try:
+            with key.open('x', encoding='ascii') as f:
+                f.write(self._native_key)
+        except FileExistsError:
+            self._native_key = key.read_text(encoding='ascii').strip()
+            if not re.fullmatch('[a-f0-9]{64}', self._native_key):
+                raise ValueError('Invalid native server key')
     folder=ROOT/'data/llamacpp-native';folder.mkdir(parents=True,exist_ok=True)
     self._native_keyfile=ROOT/'configs/private'/f'llama-native-{os.getpid()}.key'
     self._native_record=folder/f'model-{os.getpid()}.json'
@@ -194,18 +203,18 @@ def load(self):
     try:
         check_loading_memory(physical_gib, commit_gib)
         self._native_keyfile.write_text(self._native_key,encoding='ascii')
-        self._native_log=(folder/'server.log').open('ab',buffering=0)
+        self._native_log=(folder/f'server-{os.getpid()}.log').open('wb',buffering=0)
         self._native_log.write(f'\nNative Windows launch {time.strftime("%Y-%m-%d %H:%M:%S")} [{self.model_uid}]\n'.encode())
         self._native_job=Job()
         self._native_proc=subprocess.Popen(args,cwd=EXE.parent,stdin=subprocess.DEVNULL,
             stdout=self._native_log,stderr=self._native_log,creationflags=0x08000000)
         self._native_job.assign(self._native_proc)
         self._native_record.write_text(json.dumps({'pid':self._native_proc.pid,'actor_pid':os.getpid(),
-            'uid':self.model_uid,'context':ctx,'endpoint':self._native_url,'started':time.time()}))
+            'uid':self.model_uid,'context':ctx,'endpoint':self._native_url,'started':time.time(),'isolated_log':True}))
         deadline=time.monotonic()+600
         while time.monotonic()<deadline:
             if self._native_proc.poll() is not None:
-                raise RuntimeError(f'Native llama-server exited {self._native_proc.returncode}; see data/llamacpp-native/server.log')
+                raise RuntimeError(f'Native llama-server exited {self._native_proc.returncode}; see {self._native_log.name}')
             check_loading_memory()
             try:
                 ready = request(self, '/health', timeout=.5).get('status') == 'ok'
